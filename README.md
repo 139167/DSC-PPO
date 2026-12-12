@@ -128,7 +128,8 @@ DSC-PPO/
 │   ├── DSC-PPO-paper.pdf           论文全文（英文版）
 │   ├── CODE_MAP.md                 逐文件代码地图：入口、输入输出、依赖关系
 │   ├── RELATED_WORK.md             外部论文综述与本文定位（长版）
-│   └── REPRODUCTION.md             复现手册：环境、命令、产出、排错
+│   ├── REPRODUCTION.md             复现手册：环境、命令、产出、排错
+│   └── DSC_PPO_IMPLEMENTATION.md   DSC-PPO 变体的参考实现规格（式 2.5）
 ├── sim_mujoco/                     仿真主工程（所有实验在此目录下运行）
 │   ├── README.md                   模块级说明（含旧交接文档）
 │   ├── run_all.sh                  一键复现：体检 → 训练 → 评估 → 统计 → 作图
@@ -355,7 +356,7 @@ python experiments/evaluate_robustness_suite.py --workers 8
 | **DSC-PPO 稳态保持（式 2.5、表 3.5、图 3.6）** | 环境诊断量已提供（末段误差、反弹、限位饱和），但**阻尼奖励、软限位裕度、连续 10 步保持判据与两阶段课程训练变体未包含在本发布中** | ⚠️ 论文数值，代码未发布 |
 | ROS 2 实机链路（图 2.3、表 2.3） | `ros2_reference/` | ✅ 参考实现（逆解/标定，不含 aarch64 共享库） |
 
-**范围说明**：本仓库以"可复现论文的仿真实验与评估流程"为目标。表 3.5 中 DSC-PPO 一行是在同一 MuJoCo 环境上修改奖励与成功判据后单独训练得到的，相关训练代码未随本次发布提供；仓库中的原版 PPO 代码与 `info` 诊断量足以复现表 3.5 中原版 PPO 一侧的指标（21%–28% 稳态成功率、94%–100% 反弹率）。如需 DSC-PPO 训练脚本，可参考论文式 2.5 在 `pure_mujoco_env.py` 上扩展。
+**范围说明**：本仓库以"可复现论文的仿真实验与评估流程"为目标。表 3.5 中 DSC-PPO 一行是在同一 MuJoCo 环境上修改奖励与成功判据后单独训练得到的，相关训练代码未随本次发布提供；仓库中的原版 PPO 代码与 `info` 诊断量足以复现表 3.5 中原版 PPO 一侧的指标（21%–28% 稳态成功率、94%–100% 反弹率）。如需 DSC-PPO 训练脚本，可按 [docs/DSC_PPO_IMPLEMENTATION.md](docs/DSC_PPO_IMPLEMENTATION.md) 的规格在 `pure_mujoco_env.py` 上扩展（奖励、保持判据、两阶段课程与评估口径均已逐项说明）。
 
 ## 10. 实机部分
 
