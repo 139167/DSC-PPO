@@ -1,93 +1,95 @@
-# DSC-PPO 变体实现说明（参考规格）
+# DSC-PPO VARIANT: IMPLEMENTATION SPEC
 
-本文件说明如何在已发布的 `experiments/pure_mujoco_env.py` 基础上实现论文 §2.2 的 **DSC-PPO**（Damped Safety-Constrained PPO）训练变体。它是一份**按论文式 2.5 整理的参考规格**，不是论文表 3.5 所用训练脚本的原始实现；论文未公开全部实现细节，下面把已知项与需要自行确定的项分开标注。
+[**English**](DSC_PPO_IMPLEMENTATION.md) | [简体中文](DSC_PPO_IMPLEMENTATION.zh-CN.md)
+
+This document specifies how to implement the **DSC-PPO** (Damped Safety-Constrained PPO) training variant from paper §2.2 on top of the released `experiments/pure_mujoco_env.py`. It is a **reference spec** assembled from Eq. 2.5, not the original training code behind Table 3.5; the paper does not disclose every implementation detail, so known and open choices are marked separately.
 
 ---
 
-## 1. 与原版 PPO 的三处差异
+## 1. Three differences from vanilla PPO
 
-| 项目 | 原版（仓库已实现） | DSC-PPO（论文 §2.2） |
+| Item | Vanilla (implemented in the repo) | DSC-PPO (paper §2.2) |
 |---|---|---|
-| 成功判据 | 单步 `d_t ≤ 25 mm` 即成功并终止 | 连续 10 步（0.4 s）都满足 `d_t ≤ 25 mm` 才成功 |
-| 奖励 | `r_t = -10 d_t - 0.01‖a_t‖₂ + 5·1[success]` | 在原奖励上增加末段阻尼、抗反弹、软限位与出界四项 |
-| 训练课程 | 固定扰动（0× 或 1.0×），固定判据 | 两阶段：前 140k 步 5 步保持 + 轻扰动；后 260k 步 10 步保持 + 0×/0.5–1.5× 混合扰动 |
+| Success criterion | Single step with `d_t ≤ 25 mm` succeeds and terminates | Success only after 10 consecutive steps (0.4 s) with `d_t ≤ 25 mm` |
+| Reward | `r_t = -10 d_t - 0.01‖a_t‖₂ + 5·1[success]` | Adds terminal damping, anti-rebound, soft-limit and out-of-tolerance terms |
+| Training curriculum | Fixed disturbance (0× or 1.0×), fixed criterion | Two stages: first 140k steps with 5-step hold + light disturbance; last 260k with 10-step hold + mixed 0×/0.5–1.5× disturbance |
 
-## 2. 奖励（论文式 2.5）
+## 2. Reward (paper Eq. 2.5)
 
 ```
 r'_t = r_t
-       - 0.02 * ||Δa_t||²                                  # 全局动作平滑
-       - 1[d_t <= 38 mm] * (0.20 * ||Δa_t||² + 0.12 * ||a_t||²)   # 末段阻尼
-       - Σ_i (3 * v_i + 10 * v_i²)                          # 软限位裕度（i = 1..4）
-       - 1.5 * 1[exit]                                      # 出界反弹惩罚
+       - 0.02 * ||da_t||^2                                  # global action smoothing
+       - 1[d_t <= 38 mm] * (0.20 * ||da_t||^2 + 0.12 * ||a_t||^2)   # terminal damping
+       - sum_i (3 * v_i + 10 * v_i^2)                       # soft-limit margin (i = 1..4)
+       - 1.5 * 1[exit]                                      # out-of-tolerance penalty
 ```
 
-其中：
+where:
 
-- `Δa_t = a_t - a_{t-1}`，`a_{-1} = 0`；`a_t` 是归一化动作（`[-1,1]^6`）。
-- `v_i = max(0, 0.20 - m_i)`，`m_i` 是第 i 个关节到执行器限位的最小距离（rad），只统计 joint1–joint4。
-- `1[exit]` 的触发条件需要自行确定。论文只写"出界反弹惩罚"，可理解为：回合曾进入 25 mm 容差、随后又离开时记一次（或按离开步数计）。建议实现为**离开容差的那一步记 1**，并在 `info` 中记录次数，便于消融。
-- 论文说"保持同一物理模型与 11,597 参数网络不变"，因此不要改网络结构或 PPO 超参。
+- `da_t = a_t - a_{t-1}` with `a_{-1} = 0`; `a_t` is the normalized action (`[-1,1]^6`).
+- `v_i = max(0, 0.20 - m_i)`, and `m_i` is the minimum distance from joint `i` to its actuator limit (rad), for joints 1–4 only.
+- The trigger for `1[exit]` is not fully specified. The paper only says "out-of-tolerance rebound penalty". A reasonable choice is to record 1 on the step where the TCP leaves the 25 mm tolerance after having entered it (optionally count the number of exits); log the count in `info` for ablation.
+- The paper states that the physical model and the 11,597-parameter network are unchanged, so do not change the network or PPO hyper-parameters.
 
-## 3. 保持判据
+## 3. Hold criterion
 
-在 `step()` 内维护一个计数器：
+Maintain a counter inside `step()`:
 
 ```python
 in_tolerance = error <= self.success_threshold_m      # 25 mm
 self.hold_count = self.hold_count + 1 if in_tolerance else 0
-success = self.hold_count >= self.hold_steps          # 训练期 5 或 10，评估期 10
+success = self.hold_count >= self.hold_steps          # 5 or 10 during training, 10 at evaluation
 terminated = bool(success)
 ```
 
-注意：
+Notes:
 
-- 原版在 `success` 时立即终止；DSC-PPO 要等 `hold_count` 达标才终止。
-- 失败回合仍以 `max_steps` 截断，末段误差取最后 10 步（`TAIL_STEPS`），与仓库现有的失效分类一致。
-- 评估表 3.5 的四个指标可由现有 `info` 直接汇总：稳态成功率（`hold_count` 达标）、到达后反弹率（曾进入容差又离开）、限位饱和率（`hit_joint_limit`）、末段误差（`final_error_mm`）。
+- Vanilla terminates immediately on success; DSC-PPO terminates only when `hold_count` reaches the threshold.
+- Failed episodes are still truncated at `max_steps`, and the terminal error uses the last 10 steps (`TAIL_STEPS`), consistent with the existing failure classification.
+- All four metrics of Table 3.5 can be aggregated from the existing `info`: steady-hold success (`hold_count` reached), post-arrival rebound (entered tolerance then left), limit saturation (`hit_joint_limit`), and terminal error (`final_error_mm`).
 
-## 4. 两阶段课程
+## 4. Two-stage curriculum
 
-论文给出的日程：
+Schedule given in the paper:
 
-| 阶段 | 步数 | 保持步数 | 扰动 |
+| Stage | Steps | Hold | Disturbance |
 |---|---:|---:|---|
-| 阶段 1 | 0–140k | 5 步（0.2 s） | 轻度复合扰动（论文未给具体倍率，建议 0.5×） |
-| 阶段 2 | 140k–400k | 10 步（0.4 s） | 每回合从 {0×, 0.5×, 1.0×, 1.5×} 中随机抽一个倍率 |
+| Stage 1 | 0–140k | 5 steps (0.2 s) | light composite disturbance (magnitude not given; 0.5× suggested) |
+| Stage 2 | 140k–400k | 10 steps (0.4 s) | one scale sampled per episode from {0×, 0.5×, 1.0×, 1.5×} |
 
-实现方式（SB3 回调）：
+Implementation (SB3 callback):
 
-1. 在环境上暴露可变的 `hold_steps` 与 `disturbance_scale`（或每回合重采样倍率的开关）。
-2. 自定义 `BaseCallback._on_step`：当 `num_timesteps` 越过 140k 时修改 `training_env.envs[0].unwrapped` 的上述属性，并重置该回合。
-3. 其余逻辑复用 `ppo_training.train_ppo()`，只把奖励/判据换成 DSC 版本。
+1. Expose mutable `hold_steps` and `disturbance_scale` (or a per-episode scale sampler) on the environment.
+2. Customize `BaseCallback._on_step`: when `num_timesteps` crosses 140k, update the attributes of `training_env.envs[0].unwrapped` and reset that episode.
+3. Reuse `ppo_training.train_ppo()` for everything else, swapping only the reward and the criterion for the DSC versions.
 
-## 5. 评估协议（对应论文表 3.5）
+## 5. Evaluation protocol (paper Table 3.5)
 
-- 测试集：`data/target_splits/test_targets_100.csv`，3 个评估种子（1000/2000/3000）。
-- 每个回合固定跑满 80 步（不因"首次到达"提前终止），这样才能观察反弹与末段误差。
-- 指标定义：
-  - **0.4 s 稳态成功率**：最后 10 步全部 ≤25 mm；
-  - **首次到达率**：回合内曾 ≤25 mm；
-  - **到达后反弹率**：曾 ≤25 mm，但最后一步 >25 mm；
-  - **限位饱和率**：任一 joint1–joint4 连续 ≥3 步处于限位带（`LIMIT_BAND_RAD=0.03`）；
-  - **末段误差**：最后一步的 `final_error_mm`。
+- Test set: `data/target_splits/test_targets_100.csv`, 3 evaluation seeds (1000/2000/3000).
+- Each episode runs the full 80 steps (no early stop at "first arrival") so that rebound and terminal error can be observed.
+- Metric definitions:
+  - **0.4 s steady-hold success**: all of the last 10 steps are within 25 mm;
+  - **first-arrival rate**: the episode was within 25 mm at some point;
+  - **post-arrival rebound rate**: was within 25 mm but the last step is outside;
+  - **limit saturation rate**: any of joints 1–4 stays in the limit band (`LIMIT_BAND_RAD=0.03`) for ≥3 consecutive steps;
+  - **terminal error**: `final_error_mm` of the last step.
 
-## 6. 已知的不确定项
+## 6. Known uncertainties
 
-| 项 | 论文信息 | 建议 |
+| Item | Paper information | Suggestion |
 |---|---|---|
-| `1[exit]` 的具体定义 | 只写"出界反弹惩罚 1_exit" | 按第 2 节建议实现，并做"有/无该惩罚"的消融 |
-| 阶段 1 的"轻度扰动"倍率 | 未给出 | 0.5×，或 0×–0.5× 随机 |
-| `m_i` 的归一化方式 | 只写"0.20 rad 关节软限位裕度" | 用执行器 ctrl 限位（rad）计算，不含 joint5/夹爪 |
-| 是否对 joint5 加阻尼 | 未说明 | 动作平滑项对全部 6 维生效；软限位只对前 4 轴 |
+| Definition of `1[exit]` | Only "out-of-tolerance rebound penalty 1_exit" | Implement as in section 2 and ablate with/without it |
+| Stage-1 "light disturbance" magnitude | Not given | 0.5×, or sample 0×–0.5× |
+| Normalization of `m_i` | Only "0.20 rad joint soft-limit margin" | Use actuator ctrl limits (rad), excluding joint5/gripper |
+| Whether joint5 is damped | Not stated | Apply action smoothing to all 6 dims; apply the soft-limit term to joints 1–4 only |
 
-## 7. 验证建议
+## 7. Verification suggestions
 
-实现后至少检查：
+After implementing, check at least:
 
-1. `hold_steps=1` 且去掉新增奖励项时，结果应与原版 PPO 的评估口径一致（回归保障）。
-2. 无扰动下 DSC-PPO 的末段误差应显著低于原版（论文为 7.7 mm 对 51.2 mm）。
-3. 限位饱和率应接近 0（论文为 0.0%）。
-4. 若 0× 下稳态成功率不到 95%，优先检查保持计数器是否在 reset 时清零、终止条件是否误用单步判据。
+1. With `hold_steps=1` and the new reward terms disabled, results should match the vanilla evaluation protocol (regression guard).
+2. Under clean conditions, DSC-PPO terminal error should be much lower than vanilla (paper: 7.7 mm vs 51.2 mm).
+3. Limit saturation should approach 0 (paper: 0.0%).
+4. If clean steady-hold success is below 95%, first check that the hold counter is reset per episode and that the termination does not fall back to the single-step criterion.
 
-> 再次说明：本文件是**规格建议**，不是论文表 3.5 的原始训练代码；复现出的绝对数值可能与论文不同。
+> Again: this is a **specification**, not the original training code behind Table 3.5; reproduced absolute numbers may differ from the paper.

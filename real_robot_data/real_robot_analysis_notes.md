@@ -1,57 +1,65 @@
-# 实机抓取实验数据核查与统计说明
+# Real-robot grasp trials: data audit and statistics
 
-## 1. 数据来源与完整性说明
+[**English**](real_robot_analysis_notes.md) | [简体中文](real_robot_analysis_notes.zh-CN.md)
 
-- 原始记录文件：`real_robot_40_trials.csv`（编号 `G01`–`G40`，原计划 4 区域 × 2 工况 × 5 次 = 40 次）。
-- **有效记录数：39 条**。编号 `G26`（右侧无扰动）在原始记录中整行为空，偏差距离与结果均缺失。**在所有后续分析与报告表格中必须如实注明“有效记录 39 次（G26 记录缺失）”，严禁任何形式的补填或推测。**
-- 原始 Excel 中 `G08`、`G10`、`G17`、`G27` 存在嵌入图片引用（`=DISPIMG(...)`），因原 `.xlsx` 文件未归档，图片本身不可得，且无其他实机对照实验记录或终端日志文件。严禁虚构不存在的实机图像、运行日志或对照组实机数据。
+## 1. Data source and completeness
 
-## 2. 分区域与分工况精确统计
+- Raw record file: `real_robot_40_trials.csv` (IDs `G01`–`G40`; planned as 4 regions × 2 conditions × 5 trials = 40).
+- **Valid records: 39.** Row `G26` (right region, no disturbance) is entirely empty: both the deviation and the result are missing. **Every downstream analysis and report table must state "39 valid records (G26 missing)". Imputation or guessing of any kind is forbidden.**
+- In the original Excel workbook, `G08`, `G10`, `G17` and `G27` contain embedded image references (`=DISPIMG(...)`). The original `.xlsx` was not archived, so the images themselves are unavailable, and there are no other real-robot comparison records or terminal logs. Fabricating real-robot images, run logs or comparison-group data is forbidden.
 
-以下统计均由 Python 对 `real_robot_40_trials.csv` 逐行精确计算得出：
+## 2. Exact statistics by region and condition
 
-### 2.1 各分组统计明细（8 组）
+All statistics below are computed row by row from `real_robot_40_trials.csv` in Python.
 
-| 区域 | 工况 | 有效次数 | 成功次数 | 成功率 | 平均偏差 (cm) | 中位偏差 (cm) | 最大偏差 (cm) | 备注 |
+### 2.1 Per-group details (8 groups)
+
+| Region | Condition | Valid | Success | Success rate | Mean deviation (cm) | Median (cm) | Max (cm) | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| 中心 | 无扰动 | 5 | 5 | 100.0% | 0.88 | 0.80 | 1.4 | G01–G05 全部成功 |
-| 中心 | 有扰动 | 5 | 4 | 80.0% | 1.80 | 1.20 | 4.5 | G14 偏差 4.5 cm 失败 |
-| 右侧 | 无扰动 | 4 | 3 | 75.0% | 1.65 | 1.15 | 3.7 | G26 缺失；G28 偏差 3.7 cm 失败 |
-| 右侧 | 有扰动 | 5 | 2 | 40.0% | 4.06 | 4.20 | 5.6 | 仅 G31、G33 成功 |
-| 左侧 | 无扰动 | 5 | 3 | 60.0% | 2.84 | 2.50 | 4.2 | G17 (4.2 cm)、G20 (3.5 cm) 失败 |
-| 左侧 | 有扰动 | 5 | 2 | 40.0% | 4.54 | 4.00 | 7.4 | G25 偏差达 7.4 cm |
-| 边缘 | 无扰动 | 5 | 2 | 40.0% | 4.54 | 4.60 | 7.2 | G36 (7.2 cm)、G37 (4.6 cm)、G39 (5.3 cm) 失败 |
-| 边缘 | 有扰动 | 5 | 2 | 40.0% | 8.32 | 5.50 | 16.0 | 含 G08 (16.0 cm)、G10 (15.0 cm) 极端异常值 |
+| Center | No disturbance | 5 | 5 | 100.0% | 0.88 | 0.80 | 1.4 | G01–G05 all succeeded |
+| Center | Disturbance | 5 | 4 | 80.0% | 1.80 | 1.20 | 4.5 | G14 failed at 4.5 cm |
+| Right | No disturbance | 4 | 3 | 75.0% | 1.65 | 1.15 | 3.7 | G26 missing; G28 failed at 3.7 cm |
+| Right | Disturbance | 5 | 2 | 40.0% | 4.06 | 4.20 | 5.6 | Only G31 and G33 succeeded |
+| Left | No disturbance | 5 | 3 | 60.0% | 2.84 | 2.50 | 4.2 | G17 (4.2 cm), G20 (3.5 cm) failed |
+| Left | Disturbance | 5 | 2 | 40.0% | 4.54 | 4.00 | 7.4 | G25 deviated by 7.4 cm |
+| Edge | No disturbance | 5 | 2 | 40.0% | 4.54 | 4.60 | 7.2 | G36 (7.2 cm), G37 (4.6 cm), G39 (5.3 cm) failed |
+| Edge | Disturbance | 5 | 2 | 40.0% | 8.32 | 5.50 | 16.0 | Includes extreme outliers G08 (16.0 cm), G10 (15.0 cm) |
 
-### 2.2 按工况与总体汇总
+### 2.2 Totals by condition
 
-| 汇总维度 | 有效次数 | 成功次数 | 成功率 | 平均偏差 (cm) | 中位偏差 (cm) | 成功样本偏差区间 (cm) | 失败样本偏差区间 (cm) |
+| Aggregate | Valid | Success | Success rate | Mean deviation (cm) | Median (cm) | Success deviation range (cm) | Failure deviation range (cm) |
 |---|---:|---:|---:|---:|---:|---|---|
-| 无扰动合计 | 19 | 13 | 68.4% | 2.52 | 2.30 | [0.5, 3.0] | [3.5, 7.2] |
-| 有扰动合计 | 20 | 10 | 50.0% | 4.68 | 3.50 | [0.7, 3.0] | [4.0, 16.0] |
-| **全部有效样本** | **39** | **23** | **59.0%** | **3.63** | **2.80** | **[0.5, 3.0] (均值 1.73)** | **[3.5, 16.0] (均值 6.35)** |
+| No disturbance | 19 | 13 | 68.4% | 2.52 | 2.30 | [0.5, 3.0] | [3.5, 7.2] |
+| Disturbance | 20 | 10 | 50.0% | 4.68 | 3.50 | [0.7, 3.0] | [4.0, 16.0] |
+| **All valid trials** | **39** | **23** | **59.0%** | **3.63** | **2.80** | **[0.5, 3.0] (mean 1.73)** | **[3.5, 16.0] (mean 6.35)** |
 
-> 注：全部 39 条有效记录整体平均偏差为 `(19*2.52 + 20*4.68)/39` ≈ 3.63 cm，可在脚本中二次精确核对并按 2 位小数输出。
+> Note: the overall mean deviation is `(19*2.52 + 20*4.68)/39` ≈ 3.63 cm; the script can recompute it exactly and report two decimals.
 
-## 3. 已验证的关键物理规律与失效分析素材
+## 3. Verified physical findings and failure-analysis material
 
-### 3.1 零重叠物理捕获阈值（3.0 cm vs 3.5 cm）
-在全部 39 次有效实验中：
-- **23 次成功抓取**的偏差范围为 **0.5～3.0 cm**（均值 **1.73 cm**）；
-- **16 次失败抓取**的偏差范围为 **3.5～16.0 cm**（均值 **6.35 cm**）。
-成功样本与失败样本在偏差指标上完全分离、无任何交叠。这表明该物理夹爪有效开口及接触捕获容差边界约为 **3.0 cm**，一旦视觉定位偏差、手眼外参投影误差与外部扰动叠加超过 3.0 cm，即必然发生偏夹、空夹或碰倒目标物。
+### 3.1 Zero-overlap physical capture threshold (3.0 cm vs 3.5 cm)
 
-### 3.2 两类截然不同的实机失效模式
-1. **第一类：常规误差超容差失效（3.5–7.4 cm，占全部失败 14/16 = 87.5%）**
-   - 分布于中心有扰动（`G14` 4.5 cm）、左侧（`G17` 4.2 cm、`G20` 3.5 cm、`G21` 4.0 cm、`G22` 5.7 cm、`G25` 7.4 cm）、右侧（`G28` 3.7 cm、`G32` 5.2 cm、`G34` 4.2 cm、`G35` 5.6 cm）及边缘无扰动（`G36` 7.2 cm、`G37` 4.6 cm、`G39` 5.3 cm）以及边缘有扰动（`G06` 5.5 cm）。
-   - 特征：目标点仍在机械臂逆运动学可达工作空间内，但由 RGB-D 深度/像素误差、外参标定残留误差、舵机传动回程间隙及外部扰动共同引发的末端偏差超出 3.0 cm 物理捕获裕度。
-2. **第二类：边缘工作区 IK 限位越界/构型跳变失效（15.0–16.0 cm，占全部失败 2/16 = 12.5%）**
-   - 集中发生在边缘有扰动组的 **`G08`（偏差 16.0 cm，原始备注 `ik范围record？`）** 与 **`G10`（偏差 15.0 cm）**。
-   - 结合 `ros2_reference/kinematics/transform.py`（5 自由度机械臂与关节限位 `joint1∈[-120.2°,120.2°]`、`joint2∈[-180.2°,0.2°]`、`joint3∈[-120.2°,120.2°]`、`joint4∈[-200.2°,20.2°]`、`joint5∈[-120.2°,120.2°]`）与 `search_kinematics_solutions_node.py` 的选解逻辑：当目标本身位于工作空间边缘且叠加扰动偏移后，部分俯仰角下的 IK 解析解触及关节限位或无可行解，或迫使求解器切换至距离目标较远的可行替代位姿/保留在安全停靠位，从而产生 15–16 cm 量级的突变大偏差。
+Across the 39 valid trials:
 
-### 3.3 对接函评意见 4 的“单次失败抓取定位排查”编写依据
-第 5 章需以 **`G08`（边缘有扰动，16.0 cm，原备注 `ik范围record？`）** 为案例，严格依据 `ros2_reference/` 中真实存在的链路参数写出结构化排查步骤：
-1. **现象观察**：偏差突增至 16.0 cm，远超常规误差超限区间（3.5–7.4 cm）；
-2. **感知与坐标变换排查**：参照 `peripherals/camera_info.yaml` 与 `app_config/transform.yaml`、`calibration.yaml`，确认若仅由 RGB-D 深度/像素偏置（毫米至厘米级）引起，偏差应在数厘米以内，不足以解释 16 cm 量级偏移；
-3. **运动学求解与限位排查**：参照 `kinematics/transform.py`（5-DOF 臂结构 + `link1=link2=0.1294 m`、腕部俯仰角 `joint4∈[-200.2°, 20.2°]`）及 `search_kinematics_solutions_node.py`，边缘目标叠加扰动后导致目标位姿逼近或超出 5-DOF 运动学可达边界，IK 求解受限于关节角约束而未能到达目标点；
-4. **工程归因结论**：明确区分“感知/标定级误差（导致 3.5–7.4 cm 常规失误）”与“运动学可达性边界（导致 15–16 cm 边缘跳变）”，并以此合理收敛实机实验的结论边界（实机仅用于验证可部署性、分区域表现与物理失效机理，不声称实机统计证明了多方法优劣）。
+- the **23 successful grasps** deviate **0.5–3.0 cm** (mean **1.73 cm**);
+- the **16 failed grasps** deviate **3.5–16.0 cm** (mean **6.35 cm**).
+
+The two sets are completely separated with no overlap. This indicates that the gripper's effective opening and contact-capture tolerance is about **3.0 cm**: once the visual localization error, hand-eye projection error and external disturbance add up beyond 3.0 cm, an offset grasp, empty grasp or knocked-over object is inevitable.
+
+### 3.2 Two distinct real-robot failure modes
+
+1. **Mode 1: ordinary over-tolerance error (3.5–7.4 cm, 14/16 = 87.5% of all failures)**
+   - Occurred in center-with-disturbance (`G14`, 4.5 cm), left (`G17` 4.2 cm, `G20` 3.5 cm, `G21` 4.0 cm, `G22` 5.7 cm, `G25` 7.4 cm), right (`G28` 3.7 cm, `G32` 5.2 cm, `G34` 4.2 cm, `G35` 5.6 cm), edge-without-disturbance (`G36` 7.2 cm, `G37` 4.6 cm, `G39` 5.3 cm) and edge-with-disturbance (`G06` 5.5 cm).
+   - Characteristics: the target is still inside the IK-reachable workspace, but the end-effector deviation caused by RGB-D depth/pixel error, residual extrinsic calibration error, servo backlash and external disturbance exceeds the 3.0 cm physical capture margin.
+2. **Mode 2: edge-workspace IK limit violation / configuration jump (15.0–16.0 cm, 2/16 = 12.5% of all failures)**
+   - Concentrated in the edge-with-disturbance group: **`G08` (16.0 cm; original note `ik range record?`)** and **`G10` (15.0 cm)**.
+   - Using `ros2_reference/kinematics/transform.py` (5-DOF arm and limits `joint1∈[-120.2°,120.2°]`, `joint2∈[-180.2°,0.2°]`, `joint3∈[-120.2°,120.2°]`, `joint4∈[-200.2°,20.2°]`, `joint5∈[-120.2°,120.2°]`) and the selection logic in `search_kinematics_solutions_node.py`: when the target sits at the workspace edge and the disturbance pushes it further out, some pitch angles have analytic IK solutions that hit joint limits or no feasible solution; the solver then switches to a distant feasible pose or stays at a safe parking pose, producing the 15–16 cm jumps.
+
+### 3.3 Basis for the "single-failure localization" analysis
+
+Chapter 5 uses **`G08` (edge, disturbance, 16.0 cm, original note `ik range record?`)** as the case study and writes a structured investigation based strictly on the real parameters in `ros2_reference/`:
+
+1. **Observation**: the deviation jumps to 16.0 cm, far beyond the ordinary over-tolerance range (3.5–7.4 cm).
+2. **Perception and coordinate transform**: using `peripherals/camera_info.yaml`, `app_config/transform.yaml` and `calibration.yaml`, an error caused only by RGB-D depth/pixel offsets (millimetre to centimetre level) should stay within a few centimetres and cannot explain a 16 cm deviation.
+3. **Kinematic solution and limits**: using `kinematics/transform.py` (5-DOF structure, `link1=link2=0.1294 m`, wrist pitch `joint4∈[-200.2°, 20.2°]`) and `search_kinematics_solutions_node.py`, an edge target plus disturbance approaches or exceeds the 5-DOF reachable boundary, so IK is constrained by joint limits and cannot reach the target.
+4. **Engineering conclusion**: distinguish "perception/calibration-level error (3.5–7.4 cm ordinary failures)" from "kinematic reachability boundary (15–16 cm edge jumps)" and bound the real-robot conclusions accordingly: the real experiments verify deployability, per-region behaviour and physical failure mechanisms, and do not claim that the real statistics prove the superiority of any method.

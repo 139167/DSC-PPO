@@ -1,201 +1,205 @@
 # DSC-PPO
 
-**Damped Safety-Constrained PPO · 阻尼安全约束近端策略优化**
-桌面机械臂的抗扰动到达（reaching）与稳态保持（steady holding）
+[**English**](README.md) | [简体中文](README.zh-CN.md)
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#环境)
+**Damped Safety-Constrained PPO**
+Disturbance-resistant reaching and steady holding on a desktop manipulator
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#prerequisites)
 [![MuJoCo](https://img.shields.io/badge/MuJoCo-3.3.7-1f6feb)](https://mujoco.org/)
 [![Stable-Baselines3](https://img.shields.io/badge/Stable--Baselines3-2.6.0-2ea44f)](https://github.com/DLR-RM/stable-baselines3)
 [![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E?logo=ros)](https://docs.ros.org/en/humble/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **论文**：*Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator*（[PDF](docs/DSC-PPO-paper.pdf)）
+> **Paper**: *Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator* ([PDF](docs/DSC-PPO-paper.pdf))
 >
-> **中文课题**：基于 PPO 的机械臂抗扰动系统配置优化研究
+> **Chinese project title**: 基于 PPO 的机械臂抗扰动系统配置优化研究
 >
-> **作者**：宓孝同（Xiaotong Mi），上海星河湾双语学校
+> **Author**: Xiaotong Mi (宓孝同), Shanghai Starriver Bilingual School
 >
-> **硬件**：Hiwonder JetArm 五自由度桌面机械臂 + 二指平行夹爪 / Jetson Orin Nano / Orbbec Gemini Plus RGB-D / ROS 2 Humble
+> **Hardware**: Hiwonder JetArm 5-DOF desktop arm with a two-finger parallel gripper / Jetson Orin Nano / Orbbec Gemini Plus RGB-D / ROS 2 Humble
 
-本仓库是上述研究的**仿真实验与评估代码库**：在 MuJoCo 中复现一个带四类扰动的桌面机械臂到达环境，训练/对比 PPO 与 CEM、随机搜索等基线，完成 0×–2.0× 扰动扫描、失效分类、分区统计、训练预算消融与实机记录统计，并给出 ROS 2 实机链路与标定参数的参考实现。
+This repository is the **simulation and evaluation codebase** of the study. It reproduces a MuJoCo reaching environment for a desktop manipulator with four disturbance sources, trains and compares PPO against CEM and random-search baselines, runs a 0×–2.0× disturbance sweep, failure taxonomy, workspace-region analysis, training-budget ablation and real-robot trial statistics, and ships ROS 2 reference code for the deployed grasp pipeline and calibration parameters.
 
 ---
 
-## 目录
+## Table of contents
 
-- [1. 研究背景与问题](#1-研究背景与问题)
-- [2. 方法概览](#2-方法概览)
-- [3. 关键结果](#3-关键结果)
-- [4. 仓库结构](#4-仓库结构)
-- [5. 代码结构](#5-代码结构)
-- [6. 环境接口与训练配置](#6-环境接口与训练配置)
-- [7. 快速开始](#7-快速开始)
-- [8. 复现实验](#8-复现实验)
-- [9. 代码与论文的对应关系](#9-代码与论文的对应关系)
-- [10. 实机部分](#10-实机部分)
-- [11. 外部文献与相关工作](#11-外部文献与相关工作)
-- [12. 局限与后续工作](#12-局限与后续工作)
-- [13. 引用、许可与致谢](#13-引用许可与致谢)
+- [1. Background and research questions](#1-background-and-research-questions)
+- [2. Method overview](#2-method-overview)
+- [3. Key results](#3-key-results)
+- [4. Repository layout](#4-repository-layout)
+- [5. Code structure](#5-code-structure)
+- [6. Environment interface and training configuration](#6-environment-interface-and-training-configuration)
+- [7. Quick start](#7-quick-start)
+- [8. Reproducing the experiments](#8-reproducing-the-experiments)
+- [9. Code-paper mapping](#9-code-paper-mapping)
+- [10. Real-robot part](#10-real-robot-part)
+- [11. Related work](#11-related-work)
+- [12. Limitations and future work](#12-limitations-and-future-work)
+- [13. Citation, license and acknowledgements](#13-citation-license-and-acknowledgements)
 
 ---
 
-## 1. 研究背景与问题
+## 1. Background and research questions
 
-家庭服务、助老取物等非理想场景中，桌面微幅晃动、RGB-D 观测噪声、关节零位偏差与连杆几何误差会让机械臂末端对准偏位，导致抓取失败。传统"视觉定位 → 手眼变换 → 逆运动学 → 舵机插值"的开环链路无法在线补偿这些偏差；而直接端到端强化学习在五自由度接触任务上样本开销大、且难以保证末段稳定。
+In home-service and elderly-care scenarios, small table vibrations, RGB-D observation noise, joint zero-offset errors and link-geometry mismatch push the end effector away from its target and make grasps fail. The conventional "visual detection → hand-eye transform → inverse kinematics → servo interpolation" pipeline is open-loop and cannot compensate for these deviations online. End-to-end reinforcement learning, on the other hand, is sample-hungry on a 5-DOF contact task and gives no guarantee of terminal stability.
 
-本文在 MuJoCo 仿真与 ROS 2 实机上研究三个问题：
+The study asks three questions in MuJoCo simulation and on a ROS 2 real robot:
 
-1. 与开环对照和 CEM 相比，带实时末端反馈的闭环 PPO 在多源复合扰动下能带来多大提升？
-2. 已有实时末端反馈时，额外做扰动训练是否必然更优？
-3. 原版 PPO 在"单步首次到达"判据下会末段超调、反弹并触及关节限位；DSC-PPO 能否在更接近真实抓取的 **0.4 s 稳态保持**判据下解决该问题？
+1. With real-time end-effector feedback, how much does closed-loop PPO improve over open-loop control and CEM under multi-source composite disturbances?
+2. When real-time end-effector feedback is already available, is disturbance training necessarily better?
+3. Vanilla PPO overshoots, rebounds and saturates joint limits near the target under the "single-step first arrival" criterion. Can DSC-PPO solve this under a **0.4 s steady-hold** criterion that is closer to a real grasp?
 
-对应假设：**H1** 闭环 PPO 显著优于开环与线性 CEM；**H2** 阻尼制动 + 抗反弹惩罚 + 关节软限位裕度训练的 DSC-PPO 显著优于原版 PPO。
+Hypotheses: **H1** closed-loop PPO is significantly better than open-loop control and a linear CEM; **H2** DSC-PPO trained with terminal damping, an anti-rebound penalty and joint soft-limit margins is significantly better than vanilla PPO.
 
-## 2. 方法概览
+## 2. Method overview
 
-| 组件 | 设计 |
+| Component | Design |
 |---|---|
-| 仿真平台 | MuJoCo 3.3.7，JetArm 六关节 MJCF（由实机 URDF 编译并校正），纯 CPU |
-| 任务 | 三维笛卡尔到达：21 维观测 → 6 维关节位置增量，末端 TCP 到真实目标 ≤25 mm 判成功 |
-| 回合 | 80 个控制周期 × 20 个物理步（0.04 s/周期，共 3.2 s），每回合按顺序取一个训练目标（循环遍历） |
-| 扰动 | 视觉观测偏置、关节零位偏差、连杆长度误差、执行/初始噪声；可单源开关，也可用全局倍率 0×–2.0× 等比缩放 |
-| 策略 | Stable-Baselines3 `MlpPolicy`（21→64→64→6，11,597 个参数），PPO clip 目标 |
-| 训练预算 | 400,000 环境步，3 个训练种子（20260817/18/19），早停于验证集最优检查点 |
-| 基线 | 零动作开环、固定关节目标随机搜索、同任务 CEM（21→6 线性策略，132 参数，种群 25/精英 5） |
-| 评价 | 100 点独立测试集 × 3 个评估种子；同一 `(评估种子, 目标)` 下所有策略面对完全相同的扰动实现，可配对比较 |
-| DSC-PPO 改进 | 连续 10 步（0.4 s）保持在 25 mm 内才成功；奖励加入末段阻尼、抗反弹惩罚、前 4 轴 0.20 rad 软限位裕度与出界惩罚 |
+| Simulator | MuJoCo 3.3.7, JetArm 6-joint MJCF compiled from the real URDF and corrected; CPU only |
+| Task | 3-D Cartesian reaching: 21-D observation → 6-D joint-position increment; success when the TCP is within 25 mm of the true target |
+| Episode | 80 control periods × 20 physics steps (0.04 s per period, 3.2 s in total); targets are taken from the training split in order, cycling |
+| Disturbances | Visual observation bias, joint zero offset, link-length error, execution/initial noise; each switchable, and all scaled by a global 0×–2.0× multiplier |
+| Policy | Stable-Baselines3 `MlpPolicy` (21→64→64→6, 11,597 parameters) with the PPO clipped objective |
+| Training budget | 400,000 environment steps, 3 seeds (20260817/18/19), best validation checkpoint |
+| Baselines | Zero-action open loop, random search over a fixed joint target, same-task CEM (21→6 linear policy, 132 parameters, population 25 / elites 5) |
+| Evaluation | 100-point held-out test set × 3 evaluation seeds; every policy faces identical disturbance realizations for the same `(eval seed, target)`, enabling paired comparisons |
+| DSC-PPO changes | Success requires 10 consecutive steps (0.4 s) within 25 mm; the reward adds terminal damping, an anti-rebound penalty, a 0.20 rad soft-limit margin on joints 1–4 and an out-of-tolerance penalty |
 
-扰动强度（1.0×）：视觉 XY ±5 mm / Z ±3 mm，关节零位 ±1.5°，连杆长度 ±2 mm，控制噪声 σ=0.01 rad，初始位形噪声 σ=0.03 rad。训练与评估使用同一套标准强度，仅倍率不同。
+Disturbance magnitudes at 1.0×: visual bias XY ±5 mm / Z ±3 mm, joint zero offset ±1.5°, link-length error ±2 mm, control noise σ=0.01 rad, initial joint noise σ=0.03 rad. Training and evaluation use the same standard magnitudes, only the multiplier differs.
 
-## 3. 关键结果
+## 3. Key results
 
-所有数字取自论文（3 个训练种子的均值 ± 标准差；仿真为 100 点测试集，实机为 39 次有效记录）。
+All numbers are taken from the paper (mean ± s.d. over 3 training seeds; simulation on the 100-target test set, real robot over 39 valid trials).
 
-### 3.1 首次到达：闭环 PPO 显著优于开环与 CEM
+### 3.1 First arrival: closed-loop PPO clearly beats open-loop control and CEM
 
-| 方法 | 成功率 0× | 成功率 1.0× | 平均误差 0× / mm | 平均误差 1.0× / mm |
+| Method | Success 0× | Success 1.0× | Mean error 0× / mm | Mean error 1.0× / mm |
 |---|---:|---:|---:|---:|
-| 未优化对照（零动作） | 0.0 | 0.0 | 517.8 | 516.7 |
-| 随机搜索（固定关节目标） | 0.0 | — | 133.5 | — |
-| 同任务 CEM，无扰动训练 | 80.7 ± 19.5 | 78.3 ± 18.2 | 30.5 ± 12.6 | 33.6 ± 11.1 |
-| 同任务 CEM，扰动训练 | 66.0 ± 21.0 | 66.3 ± 20.0 | 37.8 ± 15.5 | 38.0 ± 15.1 |
-| **PPO，无扰动训练** | **100.0 ± 0.0** | **99.6 ± 0.5** | **16.3 ± 0.4** | **17.3 ± 0.3** |
-| PPO，扰动训练 | 98.7 ± 2.3 | 97.1 ± 3.8 | 17.0 ± 0.8 | 17.7 ± 1.0 |
+| Untuned control (zero action) | 0.0 | 0.0 | 517.8 | 516.7 |
+| Random search (fixed joint target) | 0.0 | — | 133.5 | — |
+| Same-task CEM, trained clean | 80.7 ± 19.5 | 78.3 ± 18.2 | 30.5 ± 12.6 | 33.6 ± 11.1 |
+| Same-task CEM, trained with disturbance | 66.0 ± 21.0 | 66.3 ± 20.0 | 37.8 ± 15.5 | 38.0 ± 15.1 |
+| **PPO, trained clean** | **100.0 ± 0.0** | **99.6 ± 0.5** | **16.3 ± 0.4** | **17.3 ± 0.3** |
+| PPO, trained with disturbance | 98.7 ± 2.3 | 97.1 ± 3.8 | 17.0 ± 0.8 | 17.7 ± 1.0 |
 
-- 训练从 10 万步的 19.7% / 23.7%（0×，无扰动/扰动 PPO）升到 20 万步的 81.7% / 91.7%，40 万步达 100.0% / 98.7%；继续训练到 80 万步仍稳定在 95%–100%，说明 40 万步已进入平台期。
-- 相对 CEM，PPO 在 1.0× 下成功率 +21.3 个百分点，平均误差接近减半，种子间标准差从 18.2% 降到 0.5%。
+- Success rises from 19.7% / 23.7% at 100k steps (0×, clean/disturbance-trained PPO) to 81.7% / 91.7% at 200k, and reaches 100.0% / 98.7% at 400k. Training to 800k keeps success within 95%–100%, so 400k is already on the plateau.
+- Against CEM at 1.0×, PPO gains 21.3 percentage points, roughly halves the mean error, and cuts the across-seed standard deviation from 18.2% to 0.5%.
 
-### 3.2 扰动扫描：0×–2.0× 下闭环策略保持鲁棒
+### 3.2 Disturbance sweep: the closed-loop policy stays robust from 0× to 2.0×
 
-| 方法 | 0× | 0.5× | 1.0× | 1.5× | 2.0× |
+| Method | 0× | 0.5× | 1.0× | 1.5× | 2.0× |
 |---|---:|---:|---:|---:|---:|
-| 无扰动 CEM | 80.7 ± 19.5 | 80.9 ± 18.8 | 78.3 ± 18.2 | 75.9 ± 16.8 | 70.9 ± 15.1 |
-| 扰动 CEM | 66.0 ± 21.0 | 67.0 ± 19.9 | 66.3 ± 20.0 | 65.8 ± 19.5 | 65.9 ± 19.0 |
-| **无扰动 PPO** | **100.0 ± 0.0** | 99.8 ± 0.4 | 99.6 ± 0.5 | 98.2 ± 0.8 | 95.2 ± 2.1 |
-| 扰动 PPO | 98.7 ± 2.3 | 98.3 ± 2.6 | 97.1 ± 3.8 | 96.7 ± 3.5 | 94.4 ± 2.7 |
+| Clean-trained CEM | 80.7 ± 19.5 | 80.9 ± 18.8 | 78.3 ± 18.2 | 75.9 ± 16.8 | 70.9 ± 15.1 |
+| Disturbance-trained CEM | 66.0 ± 21.0 | 67.0 ± 19.9 | 66.3 ± 20.0 | 65.8 ± 19.5 | 65.9 ± 19.0 |
+| **Clean-trained PPO** | **100.0 ± 0.0** | 99.8 ± 0.4 | 99.6 ± 0.5 | 98.2 ± 0.8 | 95.2 ± 2.1 |
+| Disturbance-trained PPO | 98.7 ± 2.3 | 98.3 ± 2.6 | 97.1 ± 3.8 | 96.7 ± 3.5 | 94.4 ± 2.7 |
 
-**扰动训练没有带来增益**：在所有倍率与四类单源扰动下，扰动 PPO 均不优于无扰动 PPO（差值 −0.8 到 −2.4 个百分点，处于种子波动内）。原因是观测中已含真实 TCP 位置与跟踪误差，闭环反馈本身即可补偿零位偏差与连杆误差，而 2.0× 内的视觉偏置上限（15.4 mm）仍小于 25 mm 容差。这是一个如实报告的负结果，也是论文"分支二"的结论基础。
+**Disturbance training brings no gain.** At every multiplier and for each of the four single-source conditions, the disturbance-trained PPO is no better than the clean-trained one (−0.8 to −2.4 percentage points, within seed noise). The reason is that the observation already contains the true TCP position and the tracking error, so the closed loop itself compensates for zero-offset and link-length errors; the visual bias at 2.0× peaks at 15.4 mm, still below the 25 mm tolerance. This negative result is reported as-is and is the basis of the paper's "branch two" conclusion.
 
-### 3.3 稳态保持：原版 PPO 的末段反弹与 DSC-PPO 的改进
+### 3.3 Steady holding: terminal rebound of vanilla PPO and the DSC-PPO improvement
 
-| 方法 | 倍率 | 0.4 s 稳态成功率 / % | 到达后反弹率 / % | 限位饱和率 / % | 末段误差 / mm |
+| Method | Scale | 0.4 s steady-hold success / % | Post-arrival rebound / % | Limit saturation / % | Terminal error / mm |
 |---|---:|---:|---:|---:|---:|
-| 原版无扰动 PPO | 0× | 27.7 ± 4.0 | 100.0 | 33.3 | 51.2 ± 16.1 |
-| 原版无扰动 PPO | 1.0× | 24.9 ± 4.5 | 99.4 | 33.3 | 52.7 ± 17.0 |
-| 原版无扰动 PPO | 2.0× | 21.4 ± 5.7 | 94.1 | 34.0 | 55.0 ± 18.4 |
-| 原版扰动 PPO | 0× | 22.7 ± 7.2 | 98.7 | 83.0 | 47.2 ± 4.2 |
-| 原版扰动 PPO | 1.0× | 24.4 ± 12.3 | 97.0 | 80.4 | 47.2 ± 5.8 |
-| 原版扰动 PPO | 2.0× | 24.8 ± 13.8 | 93.7 | 80.1 | 47.8 ± 7.0 |
-| **DSC-PPO（本文）** | 0× | **100.0 ± 0.0** | 0.0 | **0.0** | **7.7 ± 0.4** |
-| **DSC-PPO（本文）** | 1.0× | **100.0 ± 0.0** | 1.1 | **0.0** | **9.6 ± 0.2** |
-| **DSC-PPO（本文）** | 2.0× | **99.2 ± 0.8** | 9.3 | **0.0** | **13.3 ± 0.2** |
+| Vanilla clean-trained PPO | 0× | 27.7 ± 4.0 | 100.0 | 33.3 | 51.2 ± 16.1 |
+| Vanilla clean-trained PPO | 1.0× | 24.9 ± 4.5 | 99.4 | 33.3 | 52.7 ± 17.0 |
+| Vanilla clean-trained PPO | 2.0× | 21.4 ± 5.7 | 94.1 | 34.0 | 55.0 ± 18.4 |
+| Vanilla disturbance-trained PPO | 0× | 22.7 ± 7.2 | 98.7 | 83.0 | 47.2 ± 4.2 |
+| Vanilla disturbance-trained PPO | 1.0× | 24.4 ± 12.3 | 97.0 | 80.4 | 47.2 ± 5.8 |
+| Vanilla disturbance-trained PPO | 2.0× | 24.8 ± 13.8 | 93.7 | 80.1 | 47.8 ± 7.0 |
+| **DSC-PPO (ours)** | 0× | **100.0 ± 0.0** | 0.0 | **0.0** | **7.7 ± 0.4** |
+| **DSC-PPO (ours)** | 1.0× | **100.0 ± 0.0** | 1.1 | **0.0** | **9.6 ± 0.2** |
+| **DSC-PPO (ours)** | 2.0× | **99.2 ± 0.8** | 9.3 | **0.0** | **13.3 ± 0.2** |
 
-判据从"单步首次到达"改成"连续 10 步保持在 25 mm 内"后，原版 PPO 的成功率从 95%–100% 跌到 21%–28%，反弹率高达 94%–100%；DSC-PPO 把稳态成功率提升到 99.2%–100%，末段误差缩小到 7.7–13.3 mm（约 4–6 倍降幅），限位饱和率降到 0。
+When the criterion changes from "single-step first arrival" to "10 consecutive steps within 25 mm", vanilla PPO drops from 95%–100% to 21%–28% success, with a rebound rate of 94%–100%. DSC-PPO raises steady-hold success to 99.2%–100%, reduces the terminal error to 7.7–13.3 mm (a 4–6× reduction) and drives joint-limit saturation to 0.
 
-### 3.4 实机：开环链路的瓶颈在标定与工作区边界
+### 3.4 Real robot: the bottleneck of the open-loop pipeline is calibration and workspace edges
 
-39 次有效记录（G01–G40，右侧无扰动组 G26 整行缺失，未补填）中成功 23 次，总体成功率 **59.0%**；无扰动 13/19（68.4%），有扰动 10/20（50.0%，Fisher 精确检验 p=0.333，差异不显著）。成功样本偏差 0.5–3.0 cm，失败样本 3.5–16.0 cm，在夹爪有效捕获开口处完全分离（Mann–Whitney U，p=1.6×10⁻⁷）。16 次失败中 14 次（87.5%）是手眼外参/深度补偿/平面缩放累积误差，2 次（G08、G10，边缘区）是逆解跳变到另一组关节构型。
+Of the 39 valid trials (G01–G40; the right-region no-disturbance row G26 is entirely missing and was not imputed), 23 succeeded, for an overall success rate of **59.0%**: 13/19 (68.4%) without disturbance and 10/20 (50.0%) with disturbance (Fisher exact test, p=0.333, not significant). Successful trials deviate 0.5–3.0 cm while failures deviate 3.5–16.0 cm, a clean separation at the gripper's effective capture opening (Mann–Whitney U, p=1.6×10⁻⁷). Of the 16 failures, 14 (87.5%) come from accumulated hand-eye/depth/plane-scale calibration error and 2 (G08, G10, edge region) from IK jumping to another joint configuration.
 
-## 4. 仓库结构
+## 4. Repository layout
 
 ```
 DSC-PPO/
-├── README.md                       本文件
-├── LICENSE                         MIT（作者原创代码）
-├── CITATION.cff                    GitHub 引用信息
+├── README.md                       English (this file)
+├── README.zh-CN.md                 Chinese
+├── LICENSE                         MIT (original author code)
+├── CITATION.cff                    GitHub citation metadata
 ├── .gitignore
 ├── docs/
-│   ├── DSC-PPO-paper.pdf           论文全文（英文版）
-│   ├── CODE_MAP.md                 逐文件代码地图：入口、输入输出、依赖关系
-│   ├── RELATED_WORK.md             外部论文综述与本文定位（长版）
-│   ├── REPRODUCTION.md             复现手册：环境、命令、产出、排错
-│   └── DSC_PPO_IMPLEMENTATION.md   DSC-PPO 变体的参考实现规格（式 2.5）
-├── sim_mujoco/                     仿真主工程（所有实验在此目录下运行）
-│   ├── README.md                   模块级说明（含旧交接文档）
-│   ├── run_all.sh                  一键复现：体检 → 训练 → 评估 → 统计 → 作图
-│   ├── requirements.txt            固定版本依赖（mujoco/SB3/torch/...）
-│   ├── fair_ppo_cem_experiment.md  CEM 预算对齐与公平性说明（旧流程存档）
-│   ├── data/target_splits/         训练 200 / 验证 60 / 测试 100 个目标点
-│   ├── experiments/                环境、训练、基线、评估、统计、作图脚本（39 个文件）
-│   └── sim_mujoco/                 MuJoCo 模型资产与编译/验证脚本
-│       ├── assets/jetarm_real/     MJCF、URDF 源、STL 网格
+│   ├── DSC-PPO-paper.pdf           Full paper (English)
+│   ├── CODE_MAP.md / .zh-CN.md     File-by-file map: entry points, inputs/outputs, dependencies
+│   ├── RELATED_WORK.md / .zh-CN.md Literature review and positioning
+│   ├── REPRODUCTION.md / .zh-CN.md Setup, commands, outputs, troubleshooting
+│   └── DSC_PPO_IMPLEMENTATION.md / .zh-CN.md  Reference spec for the DSC-PPO variant (Eq. 2.5)
+├── sim_mujoco/                     Simulation project (run every experiment from here)
+│   ├── README.md / README.zh-CN.md  Module notes (legacy notes in the Chinese file)
+│   ├── run_all.sh                  One-shot reproduction: audit → train → evaluate → statistics → figures
+│   ├── requirements.txt            Pinned dependencies (mujoco/SB3/torch/...)
+│   ├── fair_ppo_cem_experiment.md / .zh-CN.md  CEM budget alignment notes (legacy flow, archived)
+│   ├── data/target_splits/         Train 200 / validation 60 / test 100 targets
+│   ├── experiments/                Environment, training, baselines, evaluation, statistics, plotting (39 files)
+│   └── sim_mujoco/                 MuJoCo assets and URDF/MJCF tooling
+│       ├── assets/jetarm_real/     MJCF, URDF sources, STL meshes
 │       ├── assets/jetarm_minimal.xml
 │       ├── compile_urdf_to_mjcf.py
 │       ├── build_compiled_scene.py
-│       ├── pulse_to_mujoco.py      舵机脉宽 ↔ 关节角的映射
+│       ├── pulse_to_mujoco.py      Servo pulse ↔ joint angle mapping
 │       ├── verify_mujoco.py
 │       ├── validate_jetarm_real.py
 │       ├── view_jetarm_real.py
 │       ├── inspect_base_height.py
 │       └── tests/test_grasp.py
-├── ros2_reference/                 ROS 2 实机参考代码（从完整工作空间精选）
-│   ├── kinematics/                 Modified-DH 变换、逆解节点、客户端示例
-│   ├── app_code/                   标定、抓取、抓放流程
+├── ros2_reference/                 ROS 2 real-robot reference code (curated)
+│   ├── kinematics/                 Modified-DH transform, IK node, client examples
+│   ├── app_code/                   Calibration, grasp, pick-and-place
 │   ├── app_config/                 calibration/transform/config/positions YAML
-│   ├── servo_controller/           6 路舵机参数
-│   ├── peripherals/                相机内参与分辨率
-│   └── urdf/                       JetArm 6DOF URDF/xacro 与 MoveIt 配置
+│   ├── servo_controller/           6-channel servo parameters
+│   ├── peripherals/                Camera intrinsics and resolution
+│   └── urdf/                       JetArm 6DOF URDF/xacro and MoveIt config
 └── real_robot_data/
-    ├── real_robot_40_trials.csv    实机原始记录（G01–G40）
-    └── real_robot_analysis_notes.md 数据完整性、统计口径与失效分析说明
+    ├── real_robot_40_trials.csv    Raw trials (G01–G40)
+    ├── real_robot_analysis_notes.md / .zh-CN.md  Data completeness and failure analysis
+    └── real_robot_40_trials.csv     Raw records (G01-G40)
 ```
 
-> 完整 ROS 2 工作空间（约 615 MB，含 Hiwonder SDK、语音/大模型示例、编译产物）未纳入仓库，只保留与本课题直接相关的 `ros2_reference/`。仿真部分已与 ROS 2 完全解耦，`sim_mujoco/` 可独立运行。
+> The full ROS 2 workspace (about 615 MB, including the Hiwonder SDK, speech/LLM examples and build artefacts) is not vendored; only the project-relevant `ros2_reference/` is kept. The simulator is fully decoupled from ROS 2 and `sim_mujoco/` runs on its own.
 
-## 5. 代码结构
+## 5. Code structure
 
-### 5.1 分层
+### 5.1 Layers
 
-| 层 | 文件 | 职责 |
+| Layer | Files | Responsibility |
 |---|---|---|
-| **资产/几何** | `sim_mujoco/sim_mujoco/`（`assets/`、`compile_urdf_to_mjcf.py`、`build_compiled_scene.py`、`pulse_to_mujoco.py`） | 把实机 URDF 编译为 MJCF，补齐执行器/阻尼/接触参数，维护脉宽-角度映射 |
-| **环境** | `experiments/pure_mujoco_env.py`、`experiments/common.py` | Gymnasium 环境、四类扰动注入、目标划分、指标汇总、统一环境工厂 |
-| **训练** | `experiments/ppo_training.py`、`train_ppo_no_disturbance.py`、`train_ppo_with_disturbance.py` | SB3 PPO、周期验证、最优检查点选择、训练日志 |
-| **基线** | `experiments/train_cem_reaching.py`、`train_numeric_optimization.py`、`cem_direct.py`、`train_sac.py` | 同任务 CEM、随机搜索；旧流程的抓取-抬升 CEM 与 SAC 存档 |
-| **评估** | `experiments/validation.py`、`evaluation_tasks.py`、`evaluate_robustness_suite.py`、`suite_reports.py` | 统一 rollout、模型注册表、实验 A–E、逐回合结果聚合为报告表格 |
-| **审计/测试** | `experiments/test_core.py`、`audit_environment.py`、`audit_reachability.py`、`audit_report.py`、`audit_runtime.py`、`kinematic_reach.py` | 14 项回归测试；环境/可达性/运行时体检 |
-| **实机** | `experiments/analyze_real_robot_trials.py`、`ros2_reference/`、`real_robot_data/` | 39 次记录统计、统计检验、ROS 2 逆解与标定参考 |
-| **报告/图表** | `experiments/report_tables*.py`、`build_report.py`、`verify_report.py`、`plot_*.py`、`draw_*.py`、`diagram_kit.py`、`plot_style.py` | 从 CSV 生成 Markdown 表格、300 DPI 图与报告，并做独立复核 |
+| **Assets/geometry** | `sim_mujoco/sim_mujoco/` (`assets/`, `compile_urdf_to_mjcf.py`, `build_compiled_scene.py`, `pulse_to_mujoco.py`) | Compile the real URDF into MJCF, add actuators/damping/contact parameters, maintain the pulse–angle mapping |
+| **Environment** | `experiments/pure_mujoco_env.py`, `experiments/common.py` | Gymnasium environment, four disturbance injectors, target splits, metric summary, environment factory |
+| **Training** | `experiments/ppo_training.py`, `train_ppo_no_disturbance.py`, `train_ppo_with_disturbance.py` | SB3 PPO, periodic validation, best-checkpoint selection, training logs |
+| **Baselines** | `experiments/train_cem_reaching.py`, `train_numeric_optimization.py`, `cem_direct.py`, `train_sac.py` | Same-task CEM, random search; archived grasp-and-lift CEM and SAC |
+| **Evaluation** | `experiments/validation.py`, `evaluation_tasks.py`, `evaluate_robustness_suite.py`, `suite_reports.py` | Common rollouts, model registry, experiments A–E, per-episode aggregation into tables |
+| **Audit/tests** | `experiments/test_core.py`, `audit_environment.py`, `audit_reachability.py`, `audit_report.py`, `audit_runtime.py`, `kinematic_reach.py` | 14 regression tests; environment/reachability/runtime audits |
+| **Real robot** | `experiments/analyze_real_robot_trials.py`, `ros2_reference/`, `real_robot_data/` | Statistics over 39 trials, hypothesis tests, ROS 2 IK/calibration reference |
+| **Report/figures** | `experiments/report_tables*.py`, `build_report.py`, `verify_report.py`, `plot_*.py`, `draw_*.py`, `diagram_kit.py`, `plot_style.py` | CSV → Markdown tables, 300 DPI figures, report assembly and independent verification |
 
-### 5.2 数据流
+### 5.2 Data flow
 
 ```mermaid
 flowchart LR
-    subgraph DATA[数据与模型]
+    subgraph DATA[Data and models]
         T[data/target_splits<br/>train 200 / val 60 / test 100]
         M[sim_mujoco/assets<br/>JetArm MJCF]
     end
-    subgraph TRAIN[训练]
-        P[PPO 两变体<br/>ppo_training.py]
-        C[同任务 CEM<br/>train_cem_reaching.py]
-        N[随机搜索<br/>train_numeric_optimization.py]
+    subgraph TRAIN[Training]
+        P[PPO variants<br/>ppo_training.py]
+        C[Same-task CEM<br/>train_cem_reaching.py]
+        N[Random search<br/>train_numeric_optimization.py]
     end
-    subgraph EVAL[评估]
-        S[鲁棒性套件 A–E<br/>evaluate_robustness_suite.py]
-        R[实机统计 F<br/>analyze_real_robot_trials.py]
+    subgraph EVAL[Evaluation]
+        S[Robustness suite A-E<br/>evaluate_robustness_suite.py]
+        R[Real trials F<br/>analyze_real_robot_trials.py]
     end
-    subgraph REPORT[报告与图]
-        A[suite_reports.py<br/>聚合 CSV]
+    subgraph REPORT[Report and figures]
+        A[suite_reports.py<br/>aggregate CSV]
         G[report_tables*.py<br/>build_report.py]
         F[plot_*.py<br/>figures/]
     end
@@ -216,40 +220,40 @@ flowchart LR
     F --> I[figures/]
 ```
 
-### 5.3 核心模块职责
+### 5.3 Core modules
 
-| 文件 | 说明 |
+| File | Description |
 |---|---|
-| `experiments/pure_mujoco_env.py` | 环境核心。`JetArmPureMujocoReachEnv` 实现 21 维观测、6 维增量动作、四类扰动、失效分类与诊断信息；`DisturbanceConfig` 用"全局倍率 × 四个开关"描述扰动；`CONDITIONS` 定义 clean / visual / joint_zero_offset / link_length_error / exec_noise / composite 六种命名工况 |
-| `experiments/common.py` | 全局常量（种子、工作区、成功阈值、400k 预算、1.0× 扰动量级）、目标采样与读写、`make_fixed_env()` 工厂、`summarize_errors()` 指标、`target_region()` 四分区规则 |
-| `experiments/ppo_training.py` | `train_ppo()`：构建 `DummyVecEnv`、PPO 超参、验证回调、最优检查点（主条件 + 另一条件）、50k 快照、逐回合日志 |
-| `experiments/train_ppo_*.py` | 两个薄入口，只负责选择"训练扰动"和"选模条件"：无扰动版在 clean 上选模，扰动版在 1.0× composite 上选模 |
-| `experiments/validation.py` | 固定评估种子的 rollout；`selection_key()` 定义"成功率优先、平均误差次之"的选模规则 |
-| `experiments/train_cem_reaching.py` | 同任务 CEM：132 参数线性策略，种群 25/精英 5，按与 PPO 相同的高层环境步预算训练 |
-| `experiments/train_numeric_optimization.py` | 开环随机搜索：在关节空间搜索一组固定目标构型 |
-| `experiments/evaluate_robustness_suite.py` | 实验 A–E 的总入口；加载所有检查点，在测试集上跑 0×–2.0× 扫描、单源消融、失败分类、分区、预算快照与配对比较 |
-| `experiments/evaluation_tasks.py` | 模型注册表与单任务 runner；保证不同策略在同一 `(评估种子, 目标)` 下面对相同扰动 |
-| `experiments/suite_reports.py` | 逐回合结果 → 逐种子均值/标准差表、失败表、分区表、配对表、预算表 |
-| `experiments/analyze_real_robot_trials.py` | 解析 `real_robot_40_trials.csv`，输出分组统计、失效模式、Markdown 摘要；G26 保持缺失，不做插补 |
-| `experiments/test_core.py` | 14 项回归测试：CEM 更新规则、扰动语义、旧版逐位兼容、失效分类、统计口径、实机记录 |
+| `experiments/pure_mujoco_env.py` | Environment core. `JetArmPureMujocoReachEnv` implements the 21-D observation, 6-D incremental action, four disturbances, failure classification and diagnostics; `DisturbanceConfig` describes disturbances as "global scale × four switches"; `CONDITIONS` defines the named clean / visual / joint_zero_offset / link_length_error / exec_noise / composite conditions |
+| `experiments/common.py` | Global constants (seeds, workspace, success threshold, 400k budget, 1.0× magnitudes), target sampling and I/O, `make_fixed_env()` factory, `summarize_errors()` metrics, `target_region()` four-region rule |
+| `experiments/ppo_training.py` | `train_ppo()`: `DummyVecEnv`, PPO hyper-parameters, validation callback, best checkpoints (primary + alternate condition), 50k snapshots, per-episode logs |
+| `experiments/train_ppo_*.py` | Two thin entry points that only choose the training disturbance and the model-selection condition: the clean variant selects on clean, the disturbance variant selects on 1.0× composite |
+| `experiments/validation.py` | Fixed-seed rollouts; `selection_key()` implements "success rate first, mean error as tie-break" |
+| `experiments/train_cem_reaching.py` | Same-task CEM: a 132-parameter linear policy, population 25 / elites 5, trained under the same high-level environment-step budget as PPO |
+| `experiments/train_numeric_optimization.py` | Open-loop random search over one fixed joint configuration |
+| `experiments/evaluate_robustness_suite.py` | Entry point of experiments A–E; loads every checkpoint and runs the 0×–2.0× sweep, single-source ablation, failure taxonomy, regions, budget snapshots and paired comparisons on the test set |
+| `experiments/evaluation_tasks.py` | Model registry and single-job runner; guarantees that different policies face identical disturbances for the same `(eval seed, target)` |
+| `experiments/suite_reports.py` | Per-episode results → per-seed mean/s.d. tables, failure table, region table, paired table, budget table |
+| `experiments/analyze_real_robot_trials.py` | Parses `real_robot_40_trials.csv`, writes grouped statistics, failure modes and a Markdown summary; G26 stays missing, no imputation |
+| `experiments/test_core.py` | 14 regression tests: CEM update rule, disturbance semantics, bit-for-bit compatibility with the legacy environment, failure classification, statistics, real-trial parsing |
 
-## 6. 环境接口与训练配置
+## 6. Environment interface and training configuration
 
-### 6.1 观测 / 动作 / 奖励
+### 6.1 Observation / action / reward
 
 ```python
-obs = [observed_target(3), tcp(3), qpos(6), cmd(6), err(3)]   # 21 维 float32
-action = a_t ∈ [-1, 1]^6                                      # 归一化关节增量
-u_{t+1} = clip(u_t + 0.08 * a_t + ε_t, u_min, u_max)           # 执行器位置指令
+obs = [observed_target(3), tcp(3), qpos(6), cmd(6), err(3)]   # 21-D float32
+action = a_t in [-1, 1]^6                                     # normalized joint increment
+u_{t+1} = clip(u_t + 0.08 * a_t + eps_t, u_min, u_max)         # actuator position command
 r_t = -10 * d_t - 0.01 * ||a_t||_2 + 5 * 1[d_t <= 25 mm]
 ```
 
-- `d_t` 是 TCP 到**真实**目标的欧氏距离；视觉扰动只影响 `observed_target` 与 `err`，不影响评价。
-- 每个控制周期执行 20 个物理步；`max_steps=80`。
-- 成功即终止（单步首次到达判据，对应论文式 2.3）。
-- 诊断信息（`info`）：`final_error_mm`、`min_error_mm`、`hit_joint_limit`、`limit_joints`、`limit_streak`、`target_region`、`failure_category`、当回合扰动的具体实现（`visual_bias_mm`、`joint_zero_offset_deg`、`link_length_error_mm`）。
+- `d_t` is the Euclidean distance from the TCP to the **true** target; visual disturbances only affect `observed_target` and `err`, never the evaluation.
+- Each control period advances 20 physics steps; `max_steps=80`.
+- Success terminates the episode (single-step first-arrival criterion, paper Eq. 2.3).
+- Diagnostics (`info`): `final_error_mm`, `min_error_mm`, `hit_joint_limit`, `limit_joints`, `limit_streak`, `target_region`, `failure_category`, and the realized disturbance of the episode (`visual_bias_mm`, `joint_zero_offset_deg`, `link_length_error_mm`).
 
-### 6.2 扰动接口
+### 6.2 Disturbance interface
 
 ```python
 from common import make_fixed_env
@@ -257,7 +261,7 @@ from common import make_fixed_env
 env = make_fixed_env(
     target_file="data/target_splits/test_targets_100.csv",
     seed=0,
-    disturbance_scale=1.0,          # 0×–2.0×；不传则按绝对幅值（旧版逐位兼容）
+    disturbance_scale=1.0,          # 0x-2.0x; omit to use absolute magnitudes (legacy compatibility)
     use_visual_noise=True,
     use_joint_zero_offset=True,
     use_link_length_error=True,
@@ -265,27 +269,27 @@ env = make_fixed_env(
 )
 ```
 
-回合 i 在评估种子 s 下的扰动由 `default_rng(s + i)` 产生，与策略无关，因此所有策略可配对比较。
+For episode `i` under evaluation seed `s`, disturbances are drawn from `default_rng(s + i)`, independent of the policy, so all policies can be compared pairwise.
 
-### 6.3 PPO 超参（`ppo_training.py`）
+### 6.3 PPO hyper-parameters (`ppo_training.py`)
 
-| 参数 | 取值 |
+| Parameter | Value |
 |---|---|
-| 策略网络 | `MlpPolicy`，64×64，Tanh，11,597 参数 |
+| Policy network | `MlpPolicy`, 64×64, Tanh, 11,597 parameters |
 | `n_steps` / `batch_size` / `n_epochs` | 256 / 256 / 8 |
 | `gamma` / `gae_lambda` / `clip_range` | 0.95 / 0.95 / 0.2 |
-| 学习率 / 熵系数 | 3×10⁻⁴ / 0 |
-| 总步数 | 400,000 |
-| 验证 | 每 2,500 步，60 个验证目标 × {clean, 1.0× composite} |
-| 检查点 | 每 50,000 步快照 + 验证最优（主条件与另一条件各保留一份） |
+| Learning rate / entropy coefficient | 3×10⁻⁴ / 0 |
+| Total steps | 400,000 |
+| Validation | Every 2,500 steps, 60 validation targets × {clean, 1.0× composite} |
+| Checkpoints | Snapshot every 50,000 steps + best validation (primary and alternate condition) |
 
-## 7. 快速开始
+## 7. Quick start
 
-### 环境
+### Prerequisites
 
-- Python 3.10+（论文结果在 Linux x86_64、纯 CPU 上产生；训练脚本会把 Python/MuJoCo/SB3/torch 版本写入 `run_config.json`）
-- 无需 GPU；训练时建议 8 核以上（`run_all.sh` 用 12 核约 1 小时）
-- 可选：中文字体（生成中文示意图时需要，脚本会自动查找 Noto Sans CJK、黑体、微软雅黑等）
+- Python 3.10+ (the paper's results were produced on Linux x86_64, CPU only; the training scripts record the Python/MuJoCo/SB3/torch versions in `run_config.json`)
+- No GPU; 8+ cores recommended (`run_all.sh` takes about 1 hour on 12 cores)
+- Optional: a CJK font for the Chinese system diagrams (the scripts look for Noto Sans CJK, SimHei, Microsoft YaHei, etc.)
 
 ```bash
 git clone https://github.com/139167/DSC-PPO.git
@@ -294,109 +298,109 @@ python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\a
 pip install -r sim_mujoco/requirements.txt
 ```
 
-### 5 分钟冒烟测试
+### Five-minute smoke test
 
 ```bash
 cd sim_mujoco
-python experiments/test_core.py          # 14 项回归测试
-python experiments/audit_environment.py  # 环境/可达性/兼容性体检
+python experiments/test_core.py          # 14 regression tests
+python experiments/audit_environment.py  # environment / reachability / compatibility audit
 ```
 
-### 训练与评估
+### Training and evaluation
 
 ```bash
 cd sim_mujoco
 
-# 1) 训练一条无扰动 PPO（约 10–20 分钟 / 400k 步 / 单核）
+# 1) Train one clean PPO run (~10-20 min for 400k steps on one core)
 python experiments/train_ppo_no_disturbance.py --seed 20260817
 
-# 2) 同任务 CEM 基线
+# 2) Same-task CEM baseline
 python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817
 
-# 3) 在 100 点独立测试集上跑完整鲁棒性套件
+# 3) Full robustness suite on the 100-target test set
 python experiments/evaluate_robustness_suite.py --workers 8
 ```
 
-结果表写入 `sim_mujoco/results/`，图写入 `sim_mujoco/figures/`。
+Result tables are written to `sim_mujoco/results/` and figures to `sim_mujoco/figures/`.
 
-> `run_all.sh` 会用 3 个种子训练两变体 PPO、两组 CEM、随机搜索，再跑评估、实机统计和作图，**约 1 小时**（12 核 CPU），运行前会询问是否覆盖 `results/`。
+> `run_all.sh` trains both PPO variants for 3 seeds, both CEM variants and the random-search baseline, then runs the evaluation, real-robot statistics and plotting. It takes about **1 hour** on 12 CPU cores and asks before overwriting `results/`.
 
-## 8. 复现实验
+## 8. Reproducing the experiments
 
-| 实验 | 命令 | 主要产出 |
+| Experiment | Command | Main outputs |
 |---|---|---|
-| 回归测试 | `python experiments/test_core.py` | 14 项测试通过 |
-| 环境体检 | `python experiments/audit_environment.py` | `results/environment_audit.{json,md}`、可达性 CSV |
-| PPO（两变体 × 3 种子） | `python experiments/train_ppo_no_disturbance.py --seeds 20260817 20260818 20260819`（`..._with_disturbance.py` 同理） | `results/ppo_<variant>/seed_<seed>/`：`best_model.zip`、`final_model.zip`、`val_log.csv`、`train_episodes.csv`、`run_config.json`、50k 快照 |
-| 同任务 CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/` |
-| 随机搜索 | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_config.json`、`numeric_optimization_search.csv` |
-| 鲁棒性套件 A–E | `python experiments/evaluate_robustness_suite.py --workers 12` | `suite_per_episode.csv`、`main_baseline_comparison.csv`、`robustness_curve_summary.csv`、`single_vs_composite_ablation.csv`、`failure_breakdown.csv`、`region_success.csv`、`paired_comparison.csv`、`checkpoint_sensitivity.csv`、`training_budget_snapshots.csv`、`training_convergence.csv` |
-| 实机统计 F | `python experiments/analyze_real_robot_trials.py` | `real_robot_summary.{csv,md,json}`、`real_robot_trials.csv`、`real_robot_failure_modes.csv` |
-| 作图 | `python experiments/plot_revised_figures.py` | `figures/`（300 DPI） |
-| 报告 | `python experiments/build_report.py` | `docs/REVISED_PAPER_REPORT.md`、`docs/tables/*.md`、`docs/paper_numbers.json` |
-| 独立复核 | `python experiments/verify_report.py` | 从原始数据重算并与报告逐格比对 |
+| Regression tests | `python experiments/test_core.py` | 14 tests passing |
+| Environment audit | `python experiments/audit_environment.py` | `results/environment_audit.{json,md}`, reachability CSV |
+| PPO (2 variants × 3 seeds) | `python experiments/train_ppo_no_disturbance.py --seeds 20260817 20260818 20260819` (same for `..._with_disturbance.py`) | `results/ppo_<variant>/seed_<seed>/`: `best_model.zip`, `final_model.zip`, `val_log.csv`, `train_episodes.csv`, `run_config.json`, 50k snapshots |
+| Same-task CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/` |
+| Random search | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_config.json`, `numeric_optimization_search.csv` |
+| Robustness suite A–E | `python experiments/evaluate_robustness_suite.py --workers 12` | `suite_per_episode.csv`, `main_baseline_comparison.csv`, `robustness_curve_summary.csv`, `single_vs_composite_ablation.csv`, `failure_breakdown.csv`, `region_success.csv`, `paired_comparison.csv`, `checkpoint_sensitivity.csv`, `training_budget_snapshots.csv`, `training_convergence.csv` |
+| Real-robot statistics F | `python experiments/analyze_real_robot_trials.py` | `real_robot_summary.{csv,md,json}`, `real_robot_trials.csv`, `real_robot_failure_modes.csv` |
+| Figures | `python experiments/plot_revised_figures.py` | `figures/` at 300 DPI |
+| Report | `python experiments/build_report.py` | `docs/REVISED_PAPER_REPORT.md`, `docs/tables/*.md`, `docs/paper_numbers.json` |
+| Independent verification | `python experiments/verify_report.py` | Recomputes from raw data and compares cell by cell |
 
-实验 A–E 的含义：**A** 主对比（0×/1.0× 全方法）、**B** 扰动倍率扫描、**C** 单源 vs 复合消融、**D** 失效分类与工作区分区、**E** 训练预算快照（100k–400k）；**F** 为实机记录。
+Experiments A–E are: **A** main comparison (all methods at 0×/1.0×), **B** disturbance-scale sweep, **C** single-source vs composite ablation, **D** failure taxonomy and workspace regions, **E** training-budget snapshots (100k–400k); **F** is the real-robot records.
 
-更细的环境准备、耗时、排错与产出结构见 [docs/REPRODUCTION.md](docs/REPRODUCTION.md)。
+Environment setup, runtimes, output schemas and troubleshooting are in [docs/REPRODUCTION.md](docs/REPRODUCTION.md).
 
-## 9. 代码与论文的对应关系
+## 9. Code-paper mapping
 
-| 论文内容 | 对应代码 | 状态 |
+| Paper content | Code | Status |
 |---|---|---|
-| 仿真环境（式 2.1–2.3） | `experiments/pure_mujoco_env.py`、`common.py` | ✅ 完整 |
-| 四类扰动建模（表 2.1） | `DisturbanceConfig`、`STANDARD_DISTURBANCE` | ✅ 完整 |
-| PPO 训练与选模（表 2.2） | `ppo_training.py` + 两个入口 | ✅ 完整 |
-| 同任务 CEM、随机搜索（表 2.2） | `train_cem_reaching.py`、`train_numeric_optimization.py` | ✅ 完整 |
-| 收敛与预算（表 3.1、图 3.1） | `training_convergence.csv`、`plot_convergence.py` | ✅ 可由套件重算 |
-| 方法对比（表 3.2、图 3.2） | `main_baseline_comparison.csv` | ✅ |
-| 扰动扫描与单源消融（表 3.3、图 3.3–3.4） | `robustness_curve_summary.csv`、`single_vs_composite_ablation.csv` | ✅ |
-| 失效分类与分区（表 3.4、图 3.5） | `failure_breakdown.csv`、`region_success.csv` | ✅ |
-| 实机 39 次统计（表 3.6、图 3.7） | `analyze_real_robot_trials.py`、`real_robot_data/` | ✅ |
-| **DSC-PPO 稳态保持（式 2.5、表 3.5、图 3.6）** | 环境诊断量已提供（末段误差、反弹、限位饱和），但**阻尼奖励、软限位裕度、连续 10 步保持判据与两阶段课程训练变体未包含在本发布中** | ⚠️ 论文数值，代码未发布 |
-| ROS 2 实机链路（图 2.3、表 2.3） | `ros2_reference/` | ✅ 参考实现（逆解/标定，不含 aarch64 共享库） |
+| Simulation environment (Eq. 2.1–2.3) | `experiments/pure_mujoco_env.py`, `common.py` | ✅ Complete |
+| Four-source disturbance model (Table 2.1) | `DisturbanceConfig`, `STANDARD_DISTURBANCE` | ✅ Complete |
+| PPO training and model selection (Table 2.2) | `ppo_training.py` + two entry points | ✅ Complete |
+| Same-task CEM, random search (Table 2.2) | `train_cem_reaching.py`, `train_numeric_optimization.py` | ✅ Complete |
+| Convergence and budget (Table 3.1, Fig. 3.1) | `training_convergence.csv`, `plot_convergence.py` | ✅ Recomputed by the suite |
+| Method comparison (Table 3.2, Fig. 3.2) | `main_baseline_comparison.csv` | ✅ |
+| Disturbance sweep and single-source ablation (Table 3.3, Figs. 3.3–3.4) | `robustness_curve_summary.csv`, `single_vs_composite_ablation.csv` | ✅ |
+| Failure taxonomy and regions (Table 3.4, Fig. 3.5) | `failure_breakdown.csv`, `region_success.csv` | ✅ |
+| 39 real trials (Table 3.6, Fig. 3.7) | `analyze_real_robot_trials.py`, `real_robot_data/` | ✅ |
+| **DSC-PPO steady holding (Eq. 2.5, Table 3.5, Fig. 3.6)** | Diagnostics are exposed (terminal error, rebound, limit saturation), but the **damping reward, soft-limit margin, 10-step hold criterion and two-stage curriculum training variant are not part of this release** | ⚠️ Paper numbers, code not released |
+| ROS 2 pipeline (Fig. 2.3, Table 2.3) | `ros2_reference/` | ✅ Reference implementation (no aarch64 shared libraries) |
 
-**范围说明**：本仓库以"可复现论文的仿真实验与评估流程"为目标。表 3.5 中 DSC-PPO 一行是在同一 MuJoCo 环境上修改奖励与成功判据后单独训练得到的，相关训练代码未随本次发布提供；仓库中的原版 PPO 代码与 `info` 诊断量足以复现表 3.5 中原版 PPO 一侧的指标（21%–28% 稳态成功率、94%–100% 反弹率）。如需 DSC-PPO 训练脚本，可按 [docs/DSC_PPO_IMPLEMENTATION.md](docs/DSC_PPO_IMPLEMENTATION.md) 的规格在 `pure_mujoco_env.py` 上扩展（奖励、保持判据、两阶段课程与评估口径均已逐项说明）。
+**Scope note**: this repository targets reproducibility of the paper's simulation experiments and evaluation pipeline. The DSC-PPO row of Table 3.5 was trained separately on the same MuJoCo environment after modifying the reward and the success criterion; its training code is not included in this release. The released vanilla-PPO code and `info` diagnostics are sufficient to reproduce the vanilla-PPO side of Table 3.5 (21%–28% steady-hold success, 94%–100% rebound). To add DSC-PPO training, follow the spec in [docs/DSC_PPO_IMPLEMENTATION.md](docs/DSC_PPO_IMPLEMENTATION.md), which details the reward, hold criterion, two-stage curriculum and evaluation protocol.
 
-## 10. 实机部分
+## 10. Real-robot part
 
-实机沿用"RGB-D 视觉定位 → 手眼外参变换 → Modified-DH 逆运动学 → 五次多项式插值舵机控制"的开环链路，**没有在实机上运行 PPO 策略**。`ros2_reference/` 提供该链路的参考实现：
+The real robot keeps the open-loop "RGB-D detection → hand-eye transform → Modified-DH inverse kinematics → quintic-interpolated servo control" pipeline; **PPO is not executed on the arm**. `ros2_reference/` provides the reference implementation:
 
-- `kinematics/transform.py`：Modified-DH 参数、真实连杆长度、关节限位、脉宽↔角度映射。
-- `kinematics/search_kinematics_solutions_node.py`：逆解选解节点，含多解筛选与五次多项式平滑插值服务。
-- `app_config/calibration.yaml`、`transform.yaml`：深度/像素/运动学偏置与手眼外参。
-- `servo_controller/servo_controller.yaml`：6 路舵机 ID、脉宽上下限、中位。
-- `urdf/`：JetArm 6DOF URDF/xacro 与 MoveIt `joint_limits.yaml`/`kinematics.yaml`。
+- `kinematics/transform.py`: Modified-DH parameters, real link lengths, joint limits, pulse↔angle mapping.
+- `kinematics/search_kinematics_solutions_node.py`: IK selection node with multi-solution filtering and a quintic-polynomial smoothing service.
+- `app_config/calibration.yaml`, `transform.yaml`: depth/pixel/kinematic offsets and hand-eye extrinsics.
+- `servo_controller/servo_controller.yaml`: 6 servo IDs, pulse limits and neutral positions.
+- `urdf/`: JetArm 6DOF URDF/xacro and MoveIt `joint_limits.yaml`/`kinematics.yaml`.
 
-硬件与标定关键参数：JetArm 五自由度 + 二指夹爪，HTD-35H/HTS-35H/HX-12H/HTS-21H 总线舵机，Jetson Orin Nano（Ubuntu 22.04 + ROS 2 Humble），Orbbec Gemini Plus（640×480，fx=521.889、fy=525.090、cx=339.687、cy=240.343）；Modified-DH 肩至末端 0.4253 m，比仿真 URDF 长 21.9 mm。
+Key hardware and calibration parameters: JetArm 5-DOF + two-finger gripper, HTD-35H/HTS-35H/HX-12H/HTS-21H bus servos, Jetson Orin Nano (Ubuntu 22.04 + ROS 2 Humble), Orbbec Gemini Plus (640×480; fx=521.889, fy=525.090, cx=339.687, cy=240.343). The Modified-DH shoulder-to-tip length is 0.4253 m, 21.9 mm longer than the simulated URDF.
 
-实机数据的完整性要求见 [real_robot_data/real_robot_analysis_notes.md](real_robot_data/real_robot_analysis_notes.md)：G26 缺失必须如实标注，禁止补填；`G08`、`G10` 的嵌入图片不可得，不虚构图像。
+Data-integrity rules are in [real_robot_data/real_robot_analysis_notes.md](real_robot_data/real_robot_analysis_notes.md): G26 must be reported as missing and never imputed; the embedded images of G08/G10 are unavailable and no images or logs are fabricated.
 
-## 11. 外部文献与相关工作
+## 11. Related work
 
-本节把本工作放进已有文献的坐标系中；更完整的综述与逐条对比见 [docs/RELATED_WORK.md](docs/RELATED_WORK.md)。
+This section places the work in the existing literature; a longer review and point-by-point comparison are in [docs/RELATED_WORK.md](docs/RELATED_WORK.md).
 
-| 方向 | 代表性工作 | 核心思想 | 与本文的关系 |
+| Direction | Representative work | Core idea | Relation to this work |
 |---|---|---|---|
-| 策略梯度 | TRPO [2]、PPO [1] | 信赖域/裁剪的重要性比更新 | 本文基线算法；DSC-PPO 仍用 PPO clip 目标 |
-| 最大熵/双 critic | SAC [3]、TD3 [4] | 离策略、稳定 Q 学习 | 早期对照（`train_sac.py`），最终论文以 PPO 为主 |
-| 端到端视觉抓取 | Levine et al. [9]、QT-Opt [10] | 大规模视觉-动作数据学习抓取 | 本文为低维状态到达任务，实机仍是传统视觉-IK 链路 |
-| 无梯度策略搜索 | CEM [13]、PETS [14]、ES [20] | 采样-精英-分布更新 | 同任务 CEM 基线（132 参数线性策略） |
-| 域随机化 / sim-to-real | Tobin [5]、Peng [6]、Muratore 综述 [19] | 训练时随机化动力学与观测 | 本文四类扰动 + 0×–2.0× 倍率扫描是结构化随机化 |
-| 先验 + 残差 RL | Johannink [7]、Silver [8]、Kwon [9] | u = u_base + Δu，学习修正量 | 论文展望中的实机迁移路线 |
-| 安全约束 | CBF-QP [17] | 用约束优化保证安全集 | DSC-PPO 用软限位裕度惩罚近似，不是严格 CBF |
-| 足式机器人鲁棒性 | Hwangbo [16]、RMA [15] | 执行器网络、在线适应、扰动训练 | 方法学参照：扰动训练与在线补偿 |
-| 仿真工具链 | MuJoCo [11]、Isaac Gym [18]、SB3 [12] | 物理仿真与 RL 实现 | 本文使用 MuJoCo 3.3.7 + SB3 2.6.0，纯 CPU |
+| Policy gradient | TRPO [2], PPO [1] | Trust-region / clipped importance-ratio updates | Baseline optimizer; DSC-PPO still uses the PPO clipped objective |
+| Max-entropy / twin critics | SAC [3], TD3 [4] | Off-policy, stabilized Q-learning | Early comparison (`train_sac.py`); the paper focuses on PPO |
+| End-to-end visual grasping | Levine et al. [9], QT-Opt [10] | Large-scale visual-motor data | This work uses low-dimensional state reaching; the real robot keeps the vision-IK pipeline |
+| Gradient-free search | CEM [13], PETS [14], ES [20] | Sample → elite → distribution update | Same-task CEM baseline (132-parameter linear policy) |
+| Domain randomization / sim-to-real | Tobin [5], Peng [6], Muratore review [19] | Randomize dynamics and observations during training | Four disturbances + 0×–2.0× sweep are structured randomization |
+| Prior + residual RL | Johannink [7], Silver [8], Kwon [9] | u = u_base + Δu, learn the correction | Follow-up route for real-robot transfer |
+| Safety constraints | CBF-QP [17] | Constrained optimization guarantees a safe set | DSC-PPO approximates this with a soft-limit penalty, not a strict CBF |
+| Legged-robot robustness | Hwangbo [16], RMA [15] | Actuator networks, online adaptation, disturbance training | Methodological reference for disturbance training |
+| Simulation toolchain | MuJoCo [11], Isaac Gym [18], SB3 [12] | Physics simulation and RL implementations | MuJoCo 3.3.7 + SB3 2.6.0, CPU only |
 
-**本文的差异点**
+**What is different here**
 
-1. **评价口径**：把"单步首次到达"改成"0.4 s 连续保持"，显式量化末段超调、反弹与关节限位饱和——这是已有抓取 RL 文献中常被成功率掩盖的失效模式。
-2. **用奖励整形解决稳态问题**：不换网络、不加示范，只用末段阻尼、抗反弹惩罚与软限位裕度，把稳态成功率从 21%–28% 提到 99.2%–100%。
-3. **同任务、同预算的 CEM 对照**：指出"PPO 比 CEM 好 25 倍"这类跨任务比较不成立，重做同任务后差距为 21.3 个百分点。
-4. **如实报告负结果**：有实时末端反馈时，扰动训练并不优于无扰动训练；并给出机理解释（视觉偏置上限 < 成功阈值）。
-5. **低成本硬件与真实数据**：5 自由度桌面臂 + 39 次实机记录，成功/失败在 3.0/3.5 cm 处完全分离，瓶颈定位到标定与工作区边界。
+1. **Evaluation criterion**: moving from "single-step first arrival" to "0.4 s continuous holding" makes terminal overshoot, rebound and joint-limit saturation explicit — failure modes usually hidden by success rate in grasping RL.
+2. **Reward shaping instead of a new network**: terminal damping, an anti-rebound penalty and soft-limit margins raise steady-hold success from 21%–28% to 99.2%–100% without changing the network or adding demonstrations.
+3. **Same-task, same-budget CEM comparison**: a cross-task "PPO is 25× better" claim is invalid; after matching the task, the gap is 21.3 percentage points.
+4. **Honest negative result**: with real-time end-effector feedback, disturbance training does not beat clean training, with a mechanistic explanation (visual bias below the tolerance).
+5. **Low-cost hardware and real records**: 5-DOF desktop arm, 39 real trials, success/failure separated exactly at 3.0/3.5 cm, with the bottleneck traced to calibration and workspace edges.
 
-主要参考文献（完整列表见 [docs/RELATED_WORK.md](docs/RELATED_WORK.md#参考文献)）：
+Main references (full list in [docs/RELATED_WORK.md](docs/RELATED_WORK.md#references)):
 
 1. Schulman et al., *Proximal Policy Optimization Algorithms*, arXiv:1707.06347, 2017.
 2. Schulman et al., *Trust Region Policy Optimization*, arXiv:1502.05477, 2015.
@@ -419,20 +423,20 @@ python experiments/evaluate_robustness_suite.py --workers 8
 19. Muratore et al., *Robot Learning from Randomized Simulations: A Review*, Frontiers in Robotics and AI 9:799893, 2022.
 20. Salimans et al., *Evolution Strategies as a Scalable Alternative to Reinforcement Learning*, arXiv:1703.03864, 2017.
 
-## 12. 局限与后续工作
+## 12. Limitations and future work
 
-论文明确列出四点局限，本仓库同样适用：
+The paper lists four limitations, which also apply to this repository:
 
-1. 仿真 URDF 与实机 Modified-DH 在肩至末端相差 21.9 mm，尚未做跨模型真机策略迁移。
-2. 仿真观测直接读取 MuJoCo 的真实 TCP，实机若只用带偏置的编码器正运动学推算末端，闭环补偿效果会下降。
-3. 仿真只做末端位置到达与稳态保持，未引入夹爪接触、物体抓持与摩擦变化；3 个种子对微小差值的检验能力有限。
-4. 实机 39 次样本量偏小，且"有扰动"是人工轻晃桌面，未做定量加速度标定。
+1. The simulated URDF and the real Modified-DH model differ by 21.9 mm from shoulder to tip; no cross-model policy transfer has been attempted.
+2. Simulation reads the true TCP from MuJoCo; on the real robot, using only biased encoder forward kinematics would weaken closed-loop compensation.
+3. The simulation covers end-effector reaching and steady holding only — no gripper contact, object grasping or friction variation; 3 seeds have limited power for small differences.
+4. The 39 real trials are a small sample, and the "disturbance" was a manual table shake without quantitative acceleration calibration.
 
-后续方向：运动学对齐 + 残差 RL（`u = u_base + Δu`）的真机闭环迁移、接触力学抓取、扩大种子与实机样本、把 `ros2_reference` 的逆解跳变检查纳入自动回归。
+Future work: real-robot closed-loop transfer with kinematic alignment and residual RL (`u = u_base + Δu`), contact-rich grasping, more seeds and trials, and turning the IK-jump checks in `ros2_reference` into automated regression tests.
 
-## 13. 引用、许可与致谢
+## 13. Citation, license and acknowledgements
 
-### 引用
+### Citation
 
 ```bibtex
 @misc{mi2026dscppo,
@@ -445,29 +449,14 @@ python experiments/evaluate_robustness_suite.py --workers 8
 }
 ```
 
-代码引用信息同时写在 [CITATION.cff](CITATION.cff)。
+Citation metadata is also provided in [CITATION.cff](CITATION.cff).
 
-### 许可
+### License
 
-- 作者原创代码以 **MIT License** 发布，见 [LICENSE](LICENSE)。
-- `ros2_reference/` 中的 URDF/xacro、STL 网格、舵机与相机配置来自幻尔（Hiwonder）JetArm SDK 及项目原有工作空间，版权归原厂商/原作者，遵循其原始许可；如涉版权问题请联系仓库维护者删除。
-- 论文 PDF 仅供学术交流与评审引用。
+- Original author code is released under the **MIT License**, see [LICENSE](LICENSE).
+- URDF/xacro files, STL meshes and servo/camera configuration under `ros2_reference/` come from the Hiwonder JetArm SDK and the original robot workspace. Their copyright belongs to the original vendor/author and they follow their original terms; contact the maintainer if anything must be removed.
+- The paper PDF is provided for academic reference only.
 
-### 致谢
+### Acknowledgements
 
-感谢指导教师在选题、运动学与强化学习思路、论文结构上的指导；感谢上海科学种子国际交流项目提供的支持。仿真与统计流程在 AI 编程助手辅助下完成，论文中已如实声明 AI 工具使用情况。
-
----
-
-## English Overview
-
-**DSC-PPO** is the experiment codebase for the paper *Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator*. It provides:
-
-- a MuJoCo reaching environment for a 5-DOF JetArm with four independently switchable disturbance sources and a 0×–2.0× global scale;
-- PPO training (with/without disturbance), a same-task CEM baseline and a random-search baseline under a shared 400k-step budget;
-- a robustness evaluation suite (disturbance sweep, single-source ablation, failure taxonomy, workspace regions, training-budget snapshots, paired comparisons);
-- real-robot trial statistics (39 valid records), ROS 2 reference code for the deployed open-loop vision–IK–servo pipeline, and the paper PDF.
-
-Reported results: closed-loop PPO reaches 99.6% / 97.1% success at 1.0× (disturbance-free / disturbance-trained); disturbance training brings no gain once the observation contains the true TCP; under a 0.4 s steady-hold criterion vanilla PPO drops to 21%–28%, while DSC-PPO restores 99.2%–100% with 0% joint-limit saturation. The physical open-loop pipeline achieves 59.0% (23/39), limited by calibration error and workspace-edge IK jumps.
-
-The DSC-PPO training variant (terminal damping reward, soft joint-limit margins, 10-step hold criterion, two-stage curriculum) is described in the paper but not included in this release; the released environment exposes all diagnostics needed to reproduce the vanilla-PPO side of the steady-hold table. See [docs/CODE_MAP.md](docs/CODE_MAP.md) and [docs/RELATED_WORK.md](docs/RELATED_WORK.md) for the file-by-file map and the literature context.
+Thanks to the advisor for guidance on topic selection, kinematics and RL ideas, and paper structure; thanks to the Shanghai Science Seed International Exchange Program for support. The simulation and statistics pipeline was completed with the assistance of an AI coding assistant, as disclosed in the paper.

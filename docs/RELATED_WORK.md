@@ -1,81 +1,83 @@
-# 相关工作与本文定位
+# RELATED WORK AND POSITIONING
 
-本文件把 DSC-PPO 放进已有文献的坐标系中：每个方向先概括代表性工作，再说明它对本研究的影响与差异。文末给出完整参考文献。所有文献信息以 arXiv / DOI / 出版社页面为准（检索时间：2026-12）。
+[**English**](RELATED_WORK.md) | [简体中文](RELATED_WORK.zh-CN.md)
+
+This document places DSC-PPO in the existing literature: each direction first summarizes representative work, then states how it relates to and differs from this study. Full references are listed at the end. Bibliographic details follow arXiv / DOI / publisher pages (retrieved 2026-12).
 
 ---
 
-## 1. 端到端操作学习与视觉抓取
+## 1. End-to-end manipulation learning and visual grasping
 
-**Levine et al. (2017)** 用 6–14 台机械臂、约 80 万次抓取尝试训练手眼协调网络，把视觉观测直接映射为末端运动，证明了大规模自监督数据可以绕开手工建模 [9]。**QT-Opt (Kalashnikov et al., 2018)** 进一步用 580 次试验量级的分布式 Q-learning 训练视觉抓取，强调"大规模 + 离策略"的可扩展性 [10]。
+**Levine et al. (2017)** trained a hand-eye coordination network on 6–14 robot arms and about 800k grasp attempts, mapping visual observations directly to end-effector motion; this showed that large-scale self-supervised data can bypass hand-engineered models [9]. **QT-Opt (Kalashnikov et al., 2018)** scaled this to distributed Q-learning over roughly 580k trials, emphasizing "scale + off-policy" [10].
 
-这类系统在实机上对应"像素偏置 → 手眼变换 → 逆解"的视觉伺服链路 [22]，其标定误差也是本文实机失败的主要来源。
+On the real robot these systems correspond to the visual-servo chain "pixel offset → hand-eye transform → IK" [22]; its calibration error is also the main source of real-robot failures in this work.
 
-**对本文的影响**：这类工作确立了"闭环反馈优于开环规划"的基本判断，是本文 H1 假设的背景。**差异**：本文不做视觉端到端——仿真观测是 21 维低维状态（目标、TCP、关节角、指令、误差），实机仍走"RGB-D 定位 → 手眼变换 → 逆解 → 舵机"的传统链路。这样做的代价是放弃视觉泛化，收益是能在 400k 步、纯 CPU 的预算内把"末段稳态"这一控制问题单独隔离出来研究。
+**Relation:** this line of work establishes the premise that closed-loop feedback beats open-loop planning, which is the background of hypothesis H1. **Difference:** this study does not do end-to-end vision — the simulated observation is a 21-D low-dimensional state (target, TCP, joint angles, commands, error), and the real robot still runs the conventional "RGB-D detection → hand-eye transform → IK → servo" chain. The cost is giving up visual generalization; the benefit is isolating the terminal-steady-state control problem within a 400k-step, CPU-only budget.
 
-## 2. 策略梯度：TRPO / PPO / SAC / TD3
+## 2. Policy gradient: TRPO / PPO / SAC / TD3
 
-**TRPO (Schulman et al., 2015)** 用 KL 约束保证策略更新的单调改进 [2]；**PPO (2017)** 用裁剪的重要性采样比近似信赖域，实现简单、调参稳健，成为连续控制的事实标准 [1]。**SAC (Haarnoja et al., 2018)** 用最大熵目标与双 Q 网络提升样本效率 [3]；**TD3 (Fujimoto et al., 2018)** 用双 critic、目标策略平滑与延迟更新缓解 Q 值过估计 [4]。
+**TRPO (Schulman et al., 2015)** enforces a KL trust region for monotonic policy improvement [2]; **PPO (2017)** approximates it with a clipped importance ratio, which is simple and robust and has become the de facto standard for continuous control [1]. **SAC (Haarnoja et al., 2018)** adds a maximum-entropy objective and twin Q-networks for sample efficiency [3]; **TD3 (Fujimoto et al., 2018)** uses twin critics, target policy smoothing and delayed updates to reduce Q overestimation [4].
 
-**对本文的影响**：PPO 的 clip 目标（论文式 2.4）是 DSC-PPO 的优化器基础；网络、预算与超参刻意保持"原版不动"，以便把改进归因到奖励与判据，而不是调参。**差异**：本文没有采用 SAC/TD3 作为最终对照（早期 `train_sac.py` 有 100k 步存档），因为在 400k 预算、纯 CPU、单环境采样的条件下，PPO 的稳定性与复现成本更可控；这也意味着本文不能声称 PPO 优于所有 off-policy 方法。
+**Relation:** the PPO clipped objective (paper Eq. 2.4) is the optimizer of DSC-PPO; the network, budget and hyper-parameters are deliberately kept unchanged so that improvements can be attributed to the reward and the criterion rather than to tuning. **Difference:** SAC/TD3 are not the final comparison (an early `train_sac.py` archive exists at 100k steps), because under a 400k budget, CPU-only, single-environment sampling, PPO offers more predictable stability and reproduction cost. This also means the paper cannot claim PPO beats all off-policy methods.
 
-## 3. 无梯度策略搜索：CEM 与进化策略
+## 3. Gradient-free policy search: CEM and evolution strategies
 
-**CEM** 由 Rubinstein 提出、de Boer et al. (2005) 系统整理为"采样 → 选精英 → 更新分布"的迭代框架 [13]。在 RL 中，**PETS (Chua et al., 2018)** 把 CEM 用作模型预测控制的动作优化器 [14]；**Salimans et al. (2017)** 的进化策略在 Atari/MuJoCo 上展示了与策略梯度可比的并行扩展性 [20]。
+**CEM** was introduced by Rubinstein and formalized by de Boer et al. (2005) as "sample → select elites → update distribution" [13]. In RL, **PETS (Chua et al., 2018)** uses CEM as the action optimizer of model-predictive control [14]; **Salimans et al. (2017)** showed that evolution strategies scale comparably to policy gradients on Atari/MuJoCo [20].
 
-**对本文的影响**：CEM 是"不用梯度也能学连续控制"的最直接对照。本文实现的是**同任务** CEM（21 维观测 → 6 维动作的 132 参数线性策略，种群 25/精英 5，预算与 PPO 对齐 400k 步），而不是早期流程里的抓取-抬升 CEM。**差异/教训**：早期版本把 CEM（抓取-抬升）与 PPO（末端到达）的成功率直接相除，得出"PPO 好 25 倍"的结论；同任务重做后差距是 21.3 个百分点。这说明**基线必须同任务、同预算、同评价口径**，本文把这一点写进了实验设计。
+**Relation:** CEM is the most direct "no gradient needed" control for continuous actions. This work implements a **same-task** CEM (a 132-parameter linear policy mapping 21-D observations to 6-D actions, population 25 / elites 5, budget aligned to 400k steps), not the grasp-and-lift CEM of the early flow. **Difference/lesson:** the early version divided the success rates of a grasp-and-lift CEM and a reaching PPO and concluded "PPO is 25× better"; after matching the task, the gap is 21.3 percentage points. Baselines must share the task, budget and evaluation criterion — this is now part of the experimental design.
 
-## 4. 域随机化与 sim-to-real
+## 4. Domain randomization and sim-to-real
 
-**Tobin et al. (2017)** 在仿真中随机化纹理、光照、相机位姿，使策略零样本迁移到真实抓取 [5]；**Peng et al. (2018)** 随机化动力学参数（质量、摩擦、电机强度）实现四足/机械臂的动力学迁移 [6]；**Muratore et al. (2022)** 的综述把随机化分为动力学、观测、任务三类，并讨论"随机化分布如何选"这一核心难题 [19]。
+**Tobin et al. (2017)** randomized textures, lighting and camera poses in simulation so that a policy transfers zero-shot to real grasping [5]; **Peng et al. (2018)** randomized dynamics (mass, friction, motor strength) for legged and arm control [6]; **Muratore et al. (2022)** review randomization as dynamics/observation/task and discuss how to choose the randomization distribution [19].
 
-**对本文的影响**：本文的四类扰动（视觉偏置、关节零位、连杆长度、执行噪声）可视为**结构化、可解释的随机化**，并用 0×–2.0× 全局倍率做敏感性扫描，而不是凭经验设一个分布。**差异**：本文没有做真实迁移的域随机化训练（实机不跑策略），因此结论限于"仿真内扰动鲁棒 + 实机开环基线"，不外推为 sim-to-real 成功。负结果（扰动训练无增益）也提醒：当观测已含真实末端反馈时，随机化训练的边际收益可能被闭环本身吃掉。
+**Relation:** the four disturbances here (visual bias, joint zero offset, link-length error, execution noise) are **structured, interpretable randomization**, and the 0×–2.0× global scale provides a sensitivity sweep rather than an ad-hoc distribution. **Difference:** no real transfer experiment is performed (the real arm does not run the policy), so the conclusions are limited to "robust in simulation + open-loop real baseline" and are not extrapolated to sim-to-real success. The negative result (no gain from disturbance training) also suggests that when the observation already contains true end-effector feedback, the marginal value of randomization training can be absorbed by the closed loop.
 
-## 5. 运动学先验与残差强化学习
+## 5. Kinematic priors and residual reinforcement learning
 
-**Johannink et al. (2019)** 让传统控制器输出基础动作、RL 学习残差修正，在插孔、堆叠等接触任务上显著提升样本效率 [7]；**Silver et al. (2018)** 把残差策略学习形式化为"在已有控制器附近学习修正量" [8]；**Kwon et al. (2025)** 将 RL 用于负载变化与奇异位形下的逆解补偿（见论文参考文献 [9]）。
+**Johannink et al. (2019)** let a conventional controller produce the base action while RL learns a residual, improving sample efficiency on peg-in-hole and stacking [7]; **Silver et al. (2018)** formalized residual policy learning as learning a correction around an existing controller [8]; **Kwon et al. (2025)** applied RL to IK compensation under payload variation and singularities (paper Ref. [9]).
 
-**对本文的影响**：这是论文"后续工作"明确采用的路线（`u = u_base + Δu`）。**差异**：本文的仿真策略是**直接输出关节增量**，没有叠加解析 IK 基座；实机则完全是解析 IK，没有 RL。也就是说，本文用"仿真纯 RL / 实机纯 IK"的对照凸显了闭环反馈的价值，但真正把两者结合起来的残差方案留给了后续。
+**Relation:** this is explicitly the follow-up route of the paper (`u = u_base + Δu`). **Difference:** the simulated policy outputs joint increments directly without an analytic IK base, while the real robot is pure analytic IK with no RL. The "simulation pure RL / real pure IK" contrast highlights the value of closed-loop feedback, but the combination is left to future work.
 
-## 6. 安全约束、稳态与超调
+## 6. Safety constraints, steady state and overshoot
 
-**CBF-QP (Ames et al., 2017)** 用控制屏障函数把安全集变成二次规划约束，在模型已知时提供可证明的安全性 [17]。经典控制教材（Åström & Murray）则把超调、稳态误差与积分/阻尼设计作为频域/状态空间的基本问题 [21]。
+**CBF-QP (Ames et al., 2017)** turns the safe set into a quadratic-program constraint and provides provable safety when the model is known [17]. Classical control texts (Åström & Murray) treat overshoot and steady-state error as basic problems of damping and integral action [21].
 
-**对本文的影响**：DSC-PPO 的"关节软限位裕度"本质上是把硬约束软化为惩罚项（`v_i = max(0, 0.20 - m_i)`，`Σ(3v_i + 10v_i²)`），并用末段阻尼项抑制到达后的反弹。**差异**：这不是 CBF，没有形式化安全保证；它的优势是不需要精确模型、可直接塞进 PPO 奖励。本文的贡献在于**用实验说明"首次到达成功率"会掩盖末段超调**：同一批策略在单步判据下 95%–100%，在 0.4 s 保持判据下只有 21%–28%。
+**Relation:** DSC-PPO's joint soft-limit margin softens hard constraints into a penalty (`v_i = max(0, 0.20 - m_i)`, `Σ(3v_i + 10v_i²)`), and the terminal damping term suppresses post-arrival rebound. **Difference:** this is not a CBF and provides no formal guarantee; its advantage is that it needs no accurate model and plugs directly into the PPO reward. The contribution is the empirical demonstration that "first-arrival success" hides terminal overshoot: the same policies score 95%–100% under the single-step criterion but only 21%–28% under a 0.4 s hold.
 
-## 7. 足式/动态系统的扰动鲁棒性（方法学借鉴）
+## 7. Disturbance robustness in legged/dynamic systems (methodological reference)
 
-**Hwangbo et al. (2019)** 用执行器网络 + 仿真训练实现四足机器人的敏捷运动与零样本迁移 [16]；**RMA (Kumar et al., 2021)** 用历史观测在线估计环境潜变量，实现快速运动适应 [15]；**Lee et al. (2020)** 把扰动估计与步态控制结合，实现复杂地形行走 [23]。
+**Hwangbo et al. (2019)** combined actuator networks with simulation training for agile quadruped locomotion and zero-shot transfer [16]; **RMA (Kumar et al., 2021)** estimates environment latents from observation history for rapid adaptation [15]; **Lee et al. (2020)** combined disturbance estimation with gait control for challenging terrain [23].
 
-**对本文的影响**：这些工作证明"训练时注入扰动 + 在线估计/反馈"是处理执行器误差与外部扰动的有效范式，本文的四类扰动设计与其同源。**差异**：足式工作通常有高维本体感知与数千 Hz 控制，本文是 5 Hz 级的桌面臂位置控制，扰动为静态/缓变偏置而非连续随机动力学；因此本文的"鲁棒"更接近**标定误差容忍**，而非动态扰动抑制。
+**Relation:** this line shows that "inject disturbances during training + online estimation/feedback" is an effective paradigm for actuator error and external disturbance; the four disturbances here share that origin. **Difference:** legged work usually has high-dimensional proprioception at kHz rates, whereas this work is position control of a desktop arm at ~5 Hz, with static/slowly varying biases rather than continuous stochastic dynamics; its "robustness" is closer to **calibration-error tolerance** than to dynamic disturbance rejection.
 
-## 8. 仿真与工具链
+## 8. Simulation and toolchain
 
-**MuJoCo (Todorov et al., 2012)** 提供接触丰富、速度快的刚体仿真，是 RL 连续控制的标准平台 [11]；**Isaac Gym (Makoviychuk et al., 2021)** 用 GPU 并行把训练吞吐提升数个量级 [18]；**Stable-Baselines3 (Raffin et al., 2021)** 提供经过验证的 PPO/SAC/TD3 实现 [12]。
+**MuJoCo (Todorov et al., 2012)** provides fast, contact-rich rigid-body simulation and is a standard RL platform [11]; **Isaac Gym (Makoviychuk et al., 2021)** uses GPU parallelism to raise training throughput by orders of magnitude [18]; **Stable-Baselines3 (Raffin et al., 2021)** provides validated PPO/SAC/TD3 implementations [12].
 
-**对本文的影响**：本文选择 MuJoCo + SB3 + 纯 CPU，是为了让结果在普通笔记本/实验机上可复现（`run_all.sh` 约 1 小时 / 12 核）。**差异**：没有用 GPU 并行或大规模超参搜索，因此结论的统计功效受限于 3 个训练种子；这一点在论文局限中已说明。
+**Relation:** MuJoCo + SB3 + CPU was chosen so results can be reproduced on an ordinary laptop or lab machine (`run_all.sh` takes about 1 hour on 12 cores). **Difference:** no GPU parallelism or large hyper-parameter search, so statistical power is limited to 3 training seeds; this is stated in the paper's limitations.
 
-## 9. 与代表性工作的对比
+## 9. Comparison with representative work
 
-| 工作 | 任务 / 平台 | 扰动处理 | 评价口径 | 与 DSC-PPO 的差异 |
+| Work | Task / platform | Disturbance handling | Evaluation | Difference from DSC-PPO |
 |---|---|---|---|---|
-| Levine 2017 [9] | 视觉抓取 / 多机械臂 | 数据规模覆盖 | 抓取成功率 | 端到端视觉；本文低维状态、专注稳态 |
-| QT-Opt 2018 [10] | 视觉抓取 / 7-DOF | 大规模离策略 | 抓取成功率 | 同上；本文预算小 3 个量级 |
-| PPO 2017 [1] | 通用连续控制 | 无显式扰动建模 | 回合回报 | 本文在其上改奖励与判据 |
-| CEM 2005 [13] / PETS 2018 [14] | 优化 / MPC | 采样鲁棒性 | 回报/成功率 | 本文做同任务 CEM 基线，并报告其不稳定性 |
-| Tobin 2017 [5] / Peng 2018 [6] | sim-to-real | 域随机化 | 迁移后成功率 | 本文不迁移，只做仿真内倍率扫描 |
-| Johannink 2019 [7] | 接触操作 | 残差学习 | 任务成功率 | 本文未实现残差叠加，列为后续 |
-| Hwangbo 2019 [16] / RMA 2021 [15] | 四足运动 | 执行器网络 / 在线适应 | 跟踪误差、成功率 | 本文为桌面臂静态偏置，控制频率低 |
-| CBF-QP 2017 [17] | 安全控制 | 硬约束 | 安全性证明 | 本文用软惩罚，无形式化保证 |
-| **DSC-PPO（本文）** | **5-DOF 桌面臂到达 + 稳态保持** | **四类结构化扰动 + 0–2× 扫描** | **首次到达 + 0.4 s 保持 + 反弹/限位饱和** | — |
+| Levine 2017 [9] | Visual grasping / multiple arms | Data scale | Grasp success | End-to-end vision; this work uses low-D state and focuses on steady state |
+| QT-Opt 2018 [10] | Visual grasping / 7-DOF | Large-scale off-policy | Grasp success | Same; this work uses a budget 3 orders of magnitude smaller |
+| PPO 2017 [1] | General continuous control | No explicit disturbance model | Episode return | This work changes the reward and criterion on top of it |
+| CEM 2005 [13] / PETS 2018 [14] | Optimization / MPC | Sampling robustness | Return / success | This work runs a same-task CEM baseline and reports its instability |
+| Tobin 2017 [5] / Peng 2018 [6] | Sim-to-real | Domain randomization | Post-transfer success | This work does not transfer; it sweeps scales in simulation |
+| Johannink 2019 [7] | Contact manipulation | Residual learning | Task success | This work does not implement the residual and lists it as future work |
+| Hwangbo 2019 [16] / RMA 2021 [15] | Legged locomotion | Actuator network / online adaptation | Tracking error, success | This work uses static biases at a lower control rate |
+| CBF-QP 2017 [17] | Safety control | Hard constraints | Safety proof | This work uses soft penalties without formal guarantees |
+| **DSC-PPO (this work)** | **5-DOF desktop arm reaching + steady holding** | **Four structured disturbances + 0–2× sweep** | **First arrival + 0.4 s hold + rebound/limit saturation** | — |
 
-## 10. 本文的边界与可证伪点
+## 10. Boundaries and falsifiable points
 
-- **不外推为通用操作策略**：任务是末端到达，不含接触、抓持与物体动力学；"抓取"只出现在实机开环链路与实机成功率统计中。
-- **不声称扰动训练普遍无效**：结论限定在"观测含真实 TCP、视觉偏置上限 15.4 mm < 25 mm 容差"的设定；若观测只有带偏置的编码器或视觉偏置更大，结论可能反转。
-- **不声称 DSC-PPO 有安全保证**：软限位裕度是奖励项，不是约束；0% 限位饱和是实验结果，不是定理。
-- **统计功效有限**：3 个训练种子、39 次实机记录；论文对实机差异使用了 Fisher 精确检验（p=0.333）并明确"不显著"。
+- **Not a general manipulation policy**: the task is end-effector reaching, without contact, grasping or object dynamics; "grasping" appears only in the real open-loop pipeline and the real success statistics.
+- **Not claiming disturbance training is universally useless**: the conclusion is limited to "observation contains the true TCP and the visual bias is at most 15.4 mm < 25 mm tolerance"; if the observation only had biased encoders or the bias were larger, the conclusion could reverse.
+- **Not claiming a safety guarantee**: the soft-limit margin is a reward term, not a constraint; 0% limit saturation is an empirical result, not a theorem.
+- **Limited statistical power**: 3 training seeds and 39 real trials; the real-robot difference uses Fisher's exact test (p=0.333) and is explicitly reported as non-significant.
 
-## 参考文献
+## References
 
 1. Schulman J, Wolski F, Dhariwal P, Radford A, Klimov O. *Proximal Policy Optimization Algorithms.* arXiv:1707.06347, 2017. <https://arxiv.org/abs/1707.06347>
 2. Schulman J, Levine S, Abbeel P, Jordan M, Moritz P. *Trust Region Policy Optimization.* arXiv:1502.05477, 2015. <https://arxiv.org/abs/1502.05477>
