@@ -1,0 +1,34 @@
+{
+  "seed": 20260817,
+  "sampling_ranges_m": {
+    "x": [
+      0.16,
+      0.26
+    ],
+    "y": [
+      -0.08,
+      0.08
+    ],
+    "z": [
+      0.025,
+      0.05
+    ]
+  },
+  "splits": {
+    "train": {
+      "count": 200,
+      "path": "/Users/mimiter/Downloads/sim_mujoco/data/target_splits/train_targets.csv",
+      "usage": "PPO training only"
+    },
+    "validation": {
+      "count": 60,
+      "path": "/Users/mimiter/Downloads/sim_mujoco/data/target_splits/val_targets.csv",
+      "usage": "model/configuration selection only"
+    },
+    "test": {
+      "count": 100,
+      "path": "/Users/mimiter/Downloads/sim_mujoco/data/target_splits/test_targets_100.csv",
+      "usage": "final evaluation only; not used in training or model selection"
+    }
+  }
+}

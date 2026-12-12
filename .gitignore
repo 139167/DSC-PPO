@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Generated experiment artefacts (see run_all.sh)
+sim_mujoco/results/
+sim_mujoco/figures/
+sim_mujoco/logs/
+sim_mujoco/rl_logs/
+docs/REVISED_PAPER_REPORT.md
+docs/tables/
+docs/paper_numbers.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

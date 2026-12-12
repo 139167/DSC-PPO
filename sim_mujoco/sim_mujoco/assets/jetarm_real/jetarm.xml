@@ -1,0 +1,157 @@
+<mujoco model="jetarm_real">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="RK4"/>
+
+  <default>
+    <joint damping="1.0" armature="0.01" limited="true"/>
+    <geom friction="0.9 0.02 0.001" density="500"/>
+    <position kp="70" kv="9"/>
+  </default>
+
+  <asset>
+    <material name="green" rgba="0.05 0.55 0.22 1"/>
+    <material name="black" rgba="0.02 0.025 0.03 1"/>
+    <material name="white" rgba="0.9 0.9 0.85 1"/>
+    <material name="table_mat" rgba="0.55 0.55 0.52 1"/>
+    <material name="cube_red" rgba="1 0.03 0.01 1"/>
+
+    <mesh name="base_green" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_GREEN.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="base_black" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_BLACK.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="base_white" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_WHITE.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="link1_green" file="meshes/jetarm_6dof/JetArm_6DOF_LINK1_GREEN.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="link1_black" file="meshes/jetarm_6dof/JetArm_6DOF_LINK1_BLACK.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="link2_visual" file="meshes/jetarm_6dof/link2.STL"/>
+    <mesh name="link3_visual" file="meshes/jetarm_6dof/link3.STL"/>
+    <mesh name="link4_visual" file="meshes/jetarm_6dof/link4.STL"/>
+    <mesh name="servo_link2_visual" file="meshes/jetarm_6dof/servo_link2.STL"/>
+    <mesh name="link5_visual" file="meshes/jetarm_6dof/link5.STL"/>
+    <mesh name="gripper_servo_visual" file="meshes/jetarm_6dof/gripper_link.STL"/>
+    <mesh name="camera_black" file="meshes/jetarm_6dof/JetArm_6DOF_LINK4_GEMINI_BLACK.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="camera_white" file="meshes/jetarm_6dof/JetArm_6DOF_LINK4_GEMINI_WHITE.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="r_link_visual" file="meshes/gripper/r_link.STL"/>
+    <mesh name="l_link_visual" file="meshes/gripper/l_link.STL"/>
+    <mesh name="l_in_link_visual" file="meshes/gripper/l_in_link.STL"/>
+    <mesh name="l_out_link_visual" file="meshes/gripper/l_out_link.STL"/>
+    <mesh name="r_in_link_visual" file="meshes/gripper/r_in_link.STL"/>
+    <mesh name="r_out_link_visual" file="meshes/gripper/r_out_link.STL"/>
+  </asset>
+
+  <worldbody>
+    <light name="key_light" pos="0 -0.8 1.2" dir="0 0 -1"/>
+    <camera name="overview" pos="0.55 -0.8 0.55" xyaxes="0.82 0.57 0 -0.25 0.36 0.9"/>
+    <geom name="floor" type="plane" size="1.2 1.2 0.02" rgba="0.25 0.26 0.27 1"/>
+
+    <body name="table" pos="0.28 0 0.02">
+      <geom name="table_top" type="box" size="0.34 0.24 0.02" material="table_mat"/>
+    </body>
+    <body name="red_cube" pos="0.28 0.02 0.055">
+      <geom name="red_cube_geom" type="box" size="0.03 0.015 0.015" material="cube_red"/>
+    </body>
+
+    <body name="base_link" pos="0 0 0">
+      <geom name="base_green_visual" type="mesh" mesh="base_green" material="green" euler="0 0 -1.5707963267948966" contype="0" conaffinity="0"/>
+      <geom name="base_black_visual" type="mesh" mesh="base_black" material="black" euler="0 0 -1.5707963267948966" contype="0" conaffinity="0"/>
+      <geom name="base_white_visual" type="mesh" mesh="base_white" material="white" euler="0 0 -1.5707963267948966" contype="0" conaffinity="0"/>
+      <geom name="base_collision" type="cylinder" pos="0 0 0.025" size="0.07 0.025" rgba="0 0 0 0.08"/>
+
+      <body name="link1" pos="0 0 0.05">
+        <joint name="joint1" type="hinge" axis="0 0 1" range="-2.09 2.09"/>
+        <geom name="link1_green_visual" type="mesh" mesh="link1_green" material="green" pos="0 0 0.0535" contype="0" conaffinity="0"/>
+        <geom name="link1_black_visual" type="mesh" mesh="link1_black" material="black" pos="0 0 0.053" contype="0" conaffinity="0"/>
+        <geom name="link1_collision" type="capsule" fromto="0 0 0.01 0 0 0.105" size="0.032" rgba="0 0 0 0.08"/>
+
+        <body name="link2" pos="0 0 0.054048012164686">
+          <joint name="joint2" type="hinge" axis="0 -1 0" range="-2.09 2.09"/>
+          <geom name="link2_visual" type="mesh" mesh="link2_visual" material="green" contype="0" conaffinity="0"/>
+          <geom name="link2_collision" type="capsule" fromto="0 0 0.01 0 0 0.12" size="0.022" rgba="0 0 0 0.08"/>
+
+          <body name="link3" pos="0 0 0.134416446394797">
+            <joint name="joint3" type="hinge" axis="0 -1 0" range="-2.09 2.09"/>
+            <geom name="link3_visual" type="mesh" mesh="link3_visual" material="black" contype="0" conaffinity="0"/>
+            <geom name="link3_collision" type="capsule" fromto="0 0 0.01 0 0 0.12" size="0.02" rgba="0 0 0 0.08"/>
+
+            <body name="link4" pos="0 0 0.134444631186569">
+              <joint name="joint4" type="hinge" axis="0 -1 0" range="-2.09 2.09"/>
+              <geom name="link4_visual" type="mesh" mesh="link4_visual" material="green" contype="0" conaffinity="0"/>
+              <geom name="link4_collision" type="capsule" fromto="0 0 0.005 0 0 0.055" size="0.018" rgba="0 0 0 0.08"/>
+
+              <body name="servo_link2" pos="0 0 0.0544833339503674">
+                <geom name="servo_link2_visual" type="mesh" mesh="servo_link2_visual" material="black" contype="0" conaffinity="0"/>
+                <geom name="servo_link2_collision" type="box" size="0.028 0.025 0.018" rgba="0 0 0 0.08"/>
+
+                <body name="link5" pos="0 0 0">
+                  <joint name="joint5" type="hinge" axis="0 0 -1" range="-2.09 2.09"/>
+                  <geom name="link5_visual" type="mesh" mesh="link5_visual" material="white" contype="0" conaffinity="0"/>
+                  <geom name="link5_collision" type="cylinder" size="0.025 0.012" rgba="0 0 0 0.08"/>
+
+                  <body name="gripper_servo_link" pos="0 0 0.0054388">
+                    <geom name="gripper_servo_visual" type="mesh" mesh="gripper_servo_visual" material="black" contype="0" conaffinity="0"/>
+                    <geom name="gripper_palm_collision" type="box" size="0.026 0.025 0.016" rgba="0 0 0 0.08"/>
+                    <site name="tcp" pos="0 0 0.08" size="0.006" rgba="0 0.8 1 1"/>
+
+                    <body name="r_link" pos="-0.0073166 -0.013992 0.027059">
+                      <joint name="r_joint" type="hinge" axis="0.99996 -0.004699 -0.0070434" range="-1.57 1.57"/>
+                      <geom name="r_link_visual" type="mesh" mesh="r_link_visual" material="black" contype="0" conaffinity="0"/>
+                      <geom name="r_link_collision" type="box" pos="0.012 0 -0.004" size="0.018 0.006 0.012"/>
+                    </body>
+                    <body name="l_link" pos="-0.0073352 0.013977 0.027057">
+                      <joint name="l_joint" type="hinge" axis="0.99997 0.0055811 -0.0058397" range="-1.57 1.57"/>
+                      <geom name="l_link_visual" type="mesh" mesh="l_link_visual" material="black" contype="0" conaffinity="0"/>
+                      <geom name="l_link_collision" type="box" pos="0.012 0 -0.004" size="0.018 0.006 0.012"/>
+                    </body>
+                    <body name="l_in_link" pos="-0.0071623 0.0049403 0.046019">
+                      <joint name="l_in_joint" type="hinge" axis="0.99996 0.0046983 -0.0070439" range="-1.57 1.57"/>
+                      <geom name="l_in_link_visual" type="mesh" mesh="l_in_link_visual" material="black" contype="0" conaffinity="0"/>
+                      <body name="l_out_link" pos="0.00020427 0 0.028999">
+                        <joint name="l_out_joint" type="hinge" axis="0.99996 0.0046983 -0.0070439" range="-1.57 1.57"/>
+                        <geom name="l_out_link_visual" type="mesh" mesh="l_out_link_visual" material="black" contype="0" conaffinity="0"/>
+                        <geom name="l_out_collision" type="box" pos="0.018 0.002 0" size="0.026 0.005 0.008"/>
+                      </body>
+                    </body>
+                    <body name="r_in_link" pos="-0.0071623 -0.004943 0.046019">
+                      <joint name="r_in_joint" type="hinge" axis="-0.99996 0.0046987 0.0070436" range="-1.57 1.57"/>
+                      <geom name="r_in_link_visual" type="mesh" mesh="r_in_link_visual" material="black" contype="0" conaffinity="0"/>
+                      <body name="r_out_link" pos="0.00020427 0 0.028999">
+                        <joint name="r_out_joint" type="hinge" axis="-0.99996 0.0046987 0.0070436" range="-1.57 1.57"/>
+                        <geom name="r_out_link_visual" type="mesh" mesh="r_out_link_visual" material="black" contype="0" conaffinity="0"/>
+                        <geom name="r_out_collision" type="box" pos="0.018 -0.002 0" size="0.026 0.005 0.008"/>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+
+              <body name="depth_cam_link" pos="0 0 0.014475" euler="3.141592653589793 -1.5707963267948966 -1.5707963267948966">
+                <geom name="depth_cam_black_visual" type="mesh" mesh="camera_black" material="black" pos="-0.014475 0 0" euler="3.141592653589793 3.141592653589793 1.5707963267948966" contype="0" conaffinity="0"/>
+                <body name="depth_cam_frame" pos="-0.015 -0.001 0.014475" euler="3.141592653589793 -1.5707963267948966 -1.5707963267948966">
+                  <geom name="depth_cam_white_visual" type="mesh" mesh="camera_white" material="white" pos="-0.014475 0 0" euler="1.5707963267948966 -1.5707963267948966 1.5707963267948966" contype="0" conaffinity="0"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <equality>
+    <joint name="l_mimic_r" joint1="l_joint" joint2="r_joint" polycoef="0 -1 0 0 0"/>
+    <joint name="l_in_mimic_r" joint1="l_in_joint" joint2="r_joint" polycoef="0 -1 0 0 0"/>
+    <joint name="l_out_mimic_r" joint1="l_out_joint" joint2="r_joint" polycoef="0 1 0 0 0"/>
+    <joint name="r_in_mimic_r" joint1="r_in_joint" joint2="r_joint" polycoef="0 -1 0 0 0"/>
+    <joint name="r_out_mimic_r" joint1="r_out_joint" joint2="r_joint" polycoef="0 1 0 0 0"/>
+  </equality>
+
+  <actuator>
+    <position name="joint1_pos" joint="joint1" ctrlrange="-2.09 2.09"/>
+    <position name="joint2_pos" joint="joint2" ctrlrange="-2.09 2.09"/>
+    <position name="joint3_pos" joint="joint3" ctrlrange="-2.09 2.09"/>
+    <position name="joint4_pos" joint="joint4" ctrlrange="-2.09 2.09"/>
+    <position name="joint5_pos" joint="joint5" ctrlrange="-2.09 2.09"/>
+    <position name="gripper_pos" joint="r_joint" ctrlrange="-1.57 1.57"/>
+  </actuator>
+
+  <keyframe>
+    <key name="vendor_zero" qpos="0 -1.5707963267948966 0 -1.5707963267948966 0 0 0 0 0 0 0" ctrl="0 -1.5707963267948966 0 -1.5707963267948966 0 0"/>
+  </keyframe>
+</mujoco>

@@ -1,0 +1,12 @@
+# Revision of 2026-11: the versions the reported results were produced with (Linux x86_64, CPU only).
+mujoco==3.3.7
+numpy==2.2.6
+gymnasium==1.1.1
+stable-baselines3==2.6.0
+torch==2.7.1
+matplotlib==3.10.1
+pandas==2.2.3
+scipy==1.15.2
+pyyaml==6.0.2
+# only needed to re-run the untouched handoff scripts, which log to TensorBoard
+tensorboard==2.19.0

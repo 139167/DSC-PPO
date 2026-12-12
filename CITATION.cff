@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this code or the method, please cite the paper and this repository."
+title: "DSC-PPO: Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator"
+abstract: >-
+  Experiment code for a study on disturbance-resistant closed-loop control of a
+  5-DOF desktop manipulator. The repository provides a MuJoCo reaching
+  environment with four independently switchable disturbance sources and a
+  0-2x global scale, PPO training with and without disturbance, a same-task
+  cross-entropy-method baseline, a random-search baseline, a robustness
+  evaluation suite, real-robot trial statistics and ROS 2 reference code for
+  the deployed open-loop vision-IK-servo pipeline.
+authors:
+  - family-names: Mi
+    given-names: Xiaotong
+    email: mitermi@163.com
+    affiliation: Shanghai Starriver Bilingual School
+year: 2026
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/139167/DSC-PPO"
+keywords:
+  - reinforcement learning
+  - proximal policy optimization
+  - robotic manipulation
+  - disturbance rejection
+  - steady-state holding
+  - MuJoCo
+  - sim-to-real
+  - ROS 2

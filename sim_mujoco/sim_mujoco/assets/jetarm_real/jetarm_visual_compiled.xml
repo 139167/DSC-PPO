@@ -1,0 +1,93 @@
+<mujoco model="jetarm_6dof">
+  <compiler angle="radian"/>
+
+  <asset>
+    <mesh name="JetArm_6DOF_LINK1_GREEN" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_LINK1_GREEN.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="JetArm_6DOF_LINK1_BLACK" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_LINK1_BLACK.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="link2" content_type="model/stl" file="meshes/jetarm_6dof/link2.STL"/>
+    <mesh name="link3" content_type="model/stl" file="meshes/jetarm_6dof/link3.STL"/>
+    <mesh name="link4" content_type="model/stl" file="meshes/jetarm_6dof/link4.STL"/>
+    <mesh name="servo_link2" content_type="model/stl" file="meshes/jetarm_6dof/servo_link2.STL"/>
+    <mesh name="link5" file="meshes/jetarm_6dof/link5.STL"/>
+    <mesh name="gripper_link" content_type="model/stl" file="meshes/jetarm_6dof/gripper_link.STL"/>
+    <mesh name="r_link" file="meshes/gripper/r_link.STL"/>
+    <mesh name="l_link" file="meshes/gripper/l_link.STL"/>
+    <mesh name="l_in_link" file="meshes/gripper/l_in_link.STL"/>
+    <mesh name="l_out_link" file="meshes/gripper/l_out_link.STL"/>
+    <mesh name="r_in_link" file="meshes/gripper/r_in_link.STL"/>
+    <mesh name="r_out_link" file="meshes/gripper/r_out_link.STL"/>
+    <mesh name="JetArm_6DOF_LINK4_GEMINI_BLACK" file="meshes/jetarm_6dof/JetArm_6DOF_LINK4_GEMINI_BLACK.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="JetArm_6DOF_LINK4_GEMINI_WHITE" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_LINK4_GEMINI_WHITE.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="JetArm_6DOF_BASE_GREEN" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_GREEN.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="JetArm_6DOF_BASE_BLACK" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_BLACK.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="JetArm_6DOF_BASE_SCREEN" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_SCREEN.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="JetArm_6DOF_BASE_WHITE" content_type="model/stl" file="meshes/jetarm_6dof/JetArm_6DOF_BASE_WHITE.STL" scale="0.001 0.001 0.001"/>
+  </asset>
+
+  <worldbody>
+    <geom quat="0.707107 0 0 -0.707107" type="mesh" mesh="JetArm_6DOF_BASE_GREEN"/>
+    <geom pos="0 0 0" quat="0.707107 0 0 -0.707107" type="mesh" mesh="JetArm_6DOF_BASE_BLACK"/>
+    <geom pos="0 0 0" quat="0.707107 0 0 -0.707107" type="mesh" mesh="JetArm_6DOF_BASE_SCREEN"/>
+    <geom quat="0.707107 0 0 -0.707107" type="mesh" mesh="JetArm_6DOF_BASE_WHITE"/>
+    <body name="link1" pos="0 0 0.05">
+      <inertial pos="9.55288e-05 0.000953446 0.0181622" quat="0.999735 0.0230057 -8.31746e-06 -7.95025e-05" mass="0.0189963" diaginertia="3.52402e-06 2.92585e-06 2.43127e-06"/>
+      <joint name="joint1" pos="0 0 0" axis="0 0 1" range="-2.09 2.09" actuatorfrcrange="-1000 1000"/>
+      <geom pos="0 0 0.0535" quat="1 0 0 0" type="mesh" mesh="JetArm_6DOF_LINK1_GREEN"/>
+      <geom pos="0 0 0.053" quat="1 0 0 0" type="mesh" mesh="JetArm_6DOF_LINK1_BLACK"/>
+      <body name="link2" pos="0 0 0.054048">
+        <inertial pos="0.0001563 -0.000455114 0.0717727" quat="0.999994 9.27446e-05 0.00334461 -5.03173e-06" mass="0.032925" diaginertia="3.91633e-05 3.08454e-05 1.1507e-05"/>
+        <joint name="joint2" pos="0 0 0" axis="0 -1 0" range="-2.09 2.09" actuatorfrcrange="-1000 1000"/>
+        <geom type="mesh" mesh="link2"/>
+        <body name="link3" pos="0 0 0.134416">
+          <inertial pos="0.000128456 -0.000761425 0.0717727" quat="0.999995 9.40548e-05 0.00314195 -4.91645e-06" mass="0.032925" diaginertia="3.91633e-05 3.08452e-05 1.15067e-05"/>
+          <joint name="joint3" pos="0 0 0" axis="0 -1 0" range="-2.09 2.09" actuatorfrcrange="-1000 1000"/>
+          <geom type="mesh" mesh="link3"/>
+          <body name="link4" pos="0 0 0.134445">
+            <inertial pos="-0.00946561 -0.0240171 -0.0172234" quat="0.435854 0.828691 -0.166862 -0.308964" mass="0.0831876" diaginertia="0.000182036 0.000154579 8.59286e-05"/>
+            <joint name="joint4" pos="0 0 0" axis="0 -1 0" range="-2.09 2.09" actuatorfrcrange="-1000 1000"/>
+            <geom type="mesh" mesh="link4"/>
+            <geom pos="0 0 0.0544833" quat="1 0 0 0" type="mesh" mesh="servo_link2"/>
+            <geom quat="0.707107 0.707107 0 0" type="mesh" mesh="JetArm_6DOF_LINK4_GEMINI_BLACK"/>
+            <geom pos="0.001 0 -0.000525" quat="-0.707107 -0.707107 0 0" type="mesh" mesh="JetArm_6DOF_LINK4_GEMINI_WHITE"/>
+            <body name="link5" pos="0 0 0.0544833">
+              <inertial pos="0.0136905 -0.00811886 0.0242174" quat="0.757957 0.639623 0.102574 -0.0765716" mass="0.0185166" diaginertia="4.76587e-06 3.53436e-06 2.22022e-06"/>
+              <joint name="joint5" pos="0 0 0" axis="0 0 -1" range="-2.09 2.09" actuatorfrcrange="-1000 1000"/>
+              <geom type="mesh" mesh="link5"/>
+              <geom pos="0 0 0.0054388" quat="1 0 0 0" type="mesh" mesh="gripper_link"/>
+              <body name="r_link" pos="-0.0073166 -0.013992 0.0324978">
+                <inertial pos="0.00154652 0.000534112 0.0062403" quat="0.999752 0.0218627 0.00346948 -0.00242574" mass="0.00206266" diaginertia="3.97233e-07 3.22941e-07 7.73861e-08"/>
+                <joint name="r_joint" pos="0 0 0" axis="0.999964 -0.00469902 -0.00704343" range="-1.57 1.57" actuatorfrcrange="-1000 1000"/>
+                <geom type="mesh" mesh="r_link"/>
+              </body>
+              <body name="l_link" pos="-0.0073352 0.013977 0.0324958">
+                <inertial pos="0.0015384 -0.000403233 0.0057976" quat="0.999842 -0.0172816 0.0030707 0.00285201" mass="0.00218925" diaginertia="4.05356e-07 3.31524e-07 7.71157e-08"/>
+                <joint name="l_joint" pos="0 0 0" axis="0.999967 0.00558109 -0.00583968" range="-1.57 1.57" actuatorfrcrange="-1000 1000"/>
+                <geom type="mesh" mesh="l_link"/>
+              </body>
+              <body name="l_in_link" pos="-0.0071623 0.0049403 0.0514578">
+                <inertial pos="0.00610192 2.91459e-05 0.0144574" quat="0.999991 -2.36164e-05 0.00352193 0.00234924" mass="0.000776873" diaginertia="9.87504e-08 9.76635e-08 2.25217e-09"/>
+                <joint name="l_in_joint" pos="0 0 0" axis="0.999964 0.00469832 -0.00704393" range="-1.57 1.57" actuatorfrcrange="-1000 1000"/>
+                <geom type="mesh" mesh="l_in_link"/>
+                <body name="l_out_link" pos="0.00020427 0 0.028999">
+                  <inertial pos="0.00602408 0.00144619 0.00961214" quat="0.995116 0.0986163 0.00424515 -3.74613e-06" mass="0.00384736" diaginertia="8.77398e-07 8.50911e-07 3.93657e-08"/>
+                  <joint name="l_out_joint" pos="0 0 0" axis="0.999964 0.00469832 -0.00704393" range="-1.57 1.57" actuatorfrcrange="-1000 1000"/>
+                  <geom type="mesh" mesh="l_out_link"/>
+                </body>
+              </body>
+              <body name="r_in_link" pos="-0.0071623 -0.004943 0.0514578">
+                <inertial pos="0.00610192 -2.81925e-05 0.0144574" quat="0.999991 -8.27421e-06 0.00352186 -0.00234936" mass="0.000776873" diaginertia="9.87514e-08 9.76643e-08 2.2524e-09"/>
+                <joint name="r_in_joint" pos="0 0 0" axis="-0.999964 0.00469872 0.00704363" range="-1.57 1.57" actuatorfrcrange="-1000 1000"/>
+                <geom type="mesh" mesh="r_in_link"/>
+                <body name="r_out_link" pos="0.00020427 0 0.028999">
+                  <inertial pos="0.0060622 -0.0014474 0.0096107" quat="0.995105 -0.0987292 0.00416258 0.000728423" mass="0.0038474" diaginertia="8.77396e-07 8.50904e-07 3.93711e-08"/>
+                  <joint name="r_out_joint" pos="0 0 0" axis="-0.999964 0.00469872 0.00704363" range="-1.57 1.57" actuatorfrcrange="-1000 1000"/>
+                  <geom type="mesh" mesh="r_out_link"/>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

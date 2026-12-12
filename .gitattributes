@@ -1,0 +1,6 @@
+* text=auto
+*.sh text eol=lf
+*.pdf binary
+*.stl binary
+*.png binary
+*.jpg binary
