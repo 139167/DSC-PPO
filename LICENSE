@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Xiaotong Mi (宓孝同)
+Copyright (c) 2026 Xiaotong Mi
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,15 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Third-party assets
-------------------
-Files under `ros2_reference/` (URDF/xacro, STL meshes, servo and camera
-configuration) originate from the Hiwonder JetArm SDK and the author's original
-robot workspace. Their copyright belongs to the original vendor/author and they
-are distributed under their original terms. Contact the repository maintainer
-if any attribution is missing or a file must be removed.
-
-The paper PDF in `docs/` is provided for academic reference only.
