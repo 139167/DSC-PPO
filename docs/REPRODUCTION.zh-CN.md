@@ -86,11 +86,12 @@ python experiments/split_targets.py --seed 20260817
 python experiments/test_core.py
 ```
 
-预期：**14 项全部通过**。覆盖内容：
+预期：**19 项全部通过**。覆盖内容：
 
 - CEM 精英选择方向、平滑参数更新（两处历史 bug 的回归）
 - 扰动的"全局倍率 × 开关"语义、0× 等价于干净环境
-- 新环境与旧交接版逐步一致（40 回合 3,200 步，观测/奖励差为 0）
+- 升级后环境与基准环境逐步一致（40 回合 3,200 步，观测/奖励差为 0）
+- DSC-PPO 默认参数兼容性、保持计数器与出界惩罚、末段阻尼、软限位裕度、两阶段课程切换及 80 步稳态评估模式
 - 失效分类（限位、超调、稳态偏差、收敛超时、发散）
 - 统计口径（均值/标准差/配对差）
 - 实机记录解析（39 条、G26 缺失）
@@ -114,6 +115,8 @@ python experiments/audit_environment.py
 python experiments/train_ppo_no_disturbance.py --seed 20260817
 # 扰动（1.0× composite）
 python experiments/train_ppo_with_disturbance.py --seed 20260817
+# DSC-PPO 两阶段课程稳态保持变体（0–140k 5步保持 -> 140k–400k 10步保持）
+python experiments/train_dsc_ppo.py --seed 20260817
 ```
 
 产出：`results/ppo_<variant>/seed_<seed>/`
@@ -133,6 +136,7 @@ python experiments/train_ppo_with_disturbance.py --seed 20260817
 ```bash
 python experiments/train_ppo_no_disturbance.py --seeds 20260817 20260818 20260819
 python experiments/train_ppo_with_disturbance.py --seeds 20260817 20260818 20260819
+python experiments/train_dsc_ppo.py --seeds 20260817 20260818 20260819
 ```
 
 ### 5.3 CEM 与随机搜索
@@ -155,10 +159,11 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 ---
 
-## 6. 评估（实验 A–E）
+## 6. 评估（实验 A–E 与 80 步稳态保持）
 
 ```bash
 python experiments/evaluate_robustness_suite.py --workers 12
+python experiments/evaluate_steady_hold.py
 ```
 
 - `--reuse`：复用已有 `suite_per_episode.csv`，只重建汇总表（改统计口径时用）。

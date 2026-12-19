@@ -209,5 +209,114 @@ class RealRobotRecordTests(unittest.TestCase):
         self.assertGreaterEqual(min(row["deviation_cm"] for row in valid if not row["success"]), 3.5)
 
 
+class DSCPpoTests(unittest.TestCase):
+    def test_dsc_defaults_match_vanilla_step_for_step(self):
+        env_a = make_fixed_env(target_file=DEFAULT_TEST_TARGETS, seed=42, disturbance_scale=1.0)
+        env_b = make_fixed_env(
+            target_file=DEFAULT_TEST_TARGETS,
+            seed=42,
+            disturbance_scale=1.0,
+            hold_steps=1,
+            terminate_on_success=True,
+            use_dsc_reward=False,
+        )
+        obs_a, _ = env_a.reset(seed=7, options={"target_index": 2})
+        obs_b, _ = env_b.reset(seed=7, options={"target_index": 2})
+        np.testing.assert_array_equal(obs_a, obs_b)
+        rng = np.random.default_rng(123)
+        for _ in range(10):
+            act = rng.uniform(-1.0, 1.0, size=6)
+            oa, ra, ta, tra, _ = env_a.step(act)
+            ob, rb, tb, trb, _ = env_b.step(act)
+            np.testing.assert_array_equal(oa, ob)
+            self.assertEqual(ra, rb)
+            self.assertEqual(ta, tb)
+            self.assertEqual(tra, trb)
+
+    def test_dsc_hold_counter_and_exit_penalty(self):
+        env = make_fixed_env(
+            target_file=DEFAULT_TEST_TARGETS,
+            seed=0,
+            disturbance_scale=0.0,
+            hold_steps=5,
+            terminate_on_success=True,
+            use_dsc_reward=True,
+        )
+        env.reset(seed=0, options={"target_index": 0})
+        # Simulate TCP exactly at target then leaving tolerance
+        original_tcp = env._tcp
+        target = env.target.copy()
+        env._tcp = lambda: target.copy()
+        try:
+            _, r1, t1, _, info1 = env.step(np.zeros(6))
+            self.assertFalse(t1)
+            self.assertEqual(info1["hold_streak"], 1)
+            self.assertTrue(info1["ever_reached"])
+            _, _, t2, _, info2 = env.step(np.zeros(6))
+            self.assertFalse(t2)
+            self.assertEqual(info2["hold_streak"], 2)
+            # Now force TCP outside 25 mm tolerance to trigger exit rebound penalty (-1.5)
+            far = target + np.array([0.05, 0.0, 0.0])
+            env._tcp = lambda: far.copy()
+            _, r_exit, t_exit, _, info_exit = env.step(np.zeros(6))
+            self.assertFalse(t_exit)
+            self.assertEqual(info_exit["hold_streak"], 0)
+            self.assertEqual(info_exit["exit_count"], 1)
+            self.assertTrue(info_exit["rebounded"])
+            self.assertLess(r_exit, -1.5)
+        finally:
+            env._tcp = original_tcp
+
+    def test_dsc_damping_and_soft_margin_penalties(self):
+        env_base = make_fixed_env(target_file=DEFAULT_TEST_TARGETS, seed=0, disturbance_scale=0.0, use_dsc_reward=False)
+        env_dsc = make_fixed_env(target_file=DEFAULT_TEST_TARGETS, seed=0, disturbance_scale=0.0, use_dsc_reward=True)
+        env_base.reset(seed=0, options={"target_index": 0})
+        env_dsc.reset(seed=0, options={"target_index": 0})
+        # Place TCP inside 38 mm damping zone (e.g. 30 mm away) and saturate joint1 near ctrl_high
+        close_pt = env_base.target + np.array([0.030, 0.0, 0.0])
+        env_base._tcp = lambda: close_pt.copy()
+        env_dsc._tcp = lambda: close_pt.copy()
+        env_base.cmd[0] = env_base.ctrl_high[0] - 0.05  # margin = 0.05 < 0.20 => violation 0.15
+        env_dsc.cmd[0] = env_dsc.ctrl_high[0] - 0.05
+        act = np.array([0.0, 0.5, 0.0, 0.0, 0.0, 0.0])
+        _, rb, _, _, _ = env_base.step(act)
+        _, rd, _, _, info_d = env_dsc.step(act)
+        # Expected DSC extra penalty: 0.02*0.5 + (0.20*0.5 + 0.12*0.5) + (3*0.15 + 10*0.15^2) > 0.8
+        self.assertGreater(rb - rd, 0.75)
+        self.assertLess(info_d["min_joint_margin_rad"], 0.20)
+
+    def test_dsc_curriculum_stage_switch_and_multiscale_sampling(self):
+        env = make_fixed_env(target_file=DEFAULT_TEST_TARGETS, seed=0, disturbance_scale=0.5, hold_steps=5)
+        env.set_curriculum_stage(hold_steps=10, random_scale_range=(0.5, 1.5), clean_prob=0.25)
+        self.assertEqual(env.hold_steps, 10)
+        labels = set()
+        for idx in range(30):
+            env.reset(seed=100 + idx, options={"target_index": idx})
+            labels.add(env.disturbance_label)
+        self.assertIn("clean", labels)
+        self.assertGreater(len(labels), 3)
+
+    def test_steady_hold_eval_mode_runs_full_80_steps(self):
+        env = make_fixed_env(
+            target_file=DEFAULT_TEST_TARGETS,
+            seed=0,
+            disturbance_scale=0.0,
+            hold_steps=10,
+            terminate_on_success=False,
+            max_steps=80,
+        )
+        env.reset(seed=0, options={"target_index": 0})
+        target = env.target.copy()
+        env._tcp = lambda: target.copy()
+        steps = 0
+        done = False
+        while not done:
+            _, _, term, trunc, info = env.step(np.zeros(6))
+            steps += 1
+            done = bool(term or trunc)
+        self.assertEqual(steps, 80)
+        self.assertTrue(info["steady_hold_success"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

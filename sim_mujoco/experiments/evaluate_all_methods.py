@@ -1,3 +1,10 @@
+"""DEPRECATED legacy no-disturbance evaluation helper.
+
+This script does not pass a disturbance configuration to ``evaluate_action_provider``;
+``train_disturbance`` is only a grouping label. Do not use it for the expanded
+manuscript's 0x/1.0x comparisons. Use ``evaluate_robustness_suite.py`` instead.
+"""
+
 import argparse
 import csv
 import json

@@ -277,11 +277,11 @@ def main() -> int:
     # ---- the test split is read by the evaluation scripts only
     readers = []
     for name in ("ppo_training.py", "train_ppo_no_disturbance.py", "train_ppo_with_disturbance.py", "validation.py",
-                 "train_cem_reaching.py", "train_numeric_optimization.py"):
+                 "train_cem_reaching.py", "train_numeric_optimization.py", "train_dsc_ppo.py"):
         text = (ROOT / "experiments" / name).read_text(encoding="utf-8")
         if re.search(r"DEFAULT_TEST_TARGETS|test_targets_100|test_targets\.csv", text):
             readers.append(name)
-    check("none of the six training / search / selection scripts mentions the test split", not readers, str(readers))
+    check("none of the seven training / search / selection scripts mentions the test split", not readers, str(readers))
 
     # ---- the environment is the legacy one when no scale is given
     audit = __import__("json").loads((RESULTS / "environment_audit.json").read_text(encoding="utf-8"))

@@ -16,18 +16,20 @@ python experiments/verify_report.py      # verification only: does the report ma
 
 | Step | Command | Output |
 |---|---|---|
-| Regression tests | `python experiments/test_core.py` | 14 tests (CEM update rule, disturbance semantics, bit-for-bit legacy compatibility, failure classification, statistics conventions, real-trial parsing) |
+| Regression tests | `python experiments/test_core.py` | 19 tests (CEM update rule, disturbance semantics, bit-for-bit legacy compatibility, DSC-PPO reward/hold/curriculum, failure classification, statistics conventions, real-trial parsing) |
 | Audit | `python experiments/audit_environment.py` | `results/environment_audit.json`, `.md`, `environment_audit_reachability.csv` |
 | PPO training | `python experiments/train_ppo_no_disturbance.py --seed 20260817` (`..._with_disturbance.py` likewise; seeds 20260817 / 20260818 / 20260819) | `results/ppo_<variant>/seed_<seed>/`: `best_model.zip`, `final_model.zip`, a snapshot every 50k steps, `val_log.csv`, `train_episodes.csv`, `run_config.json` |
+| DSC-PPO training | `python experiments/train_dsc_ppo.py --seed 20260817` (seeds 20260817 / 20260818 / 20260819) | `results/dsc_ppo/seed_<seed>/`: `best_model.zip`, `final_model.zip`, `val_log.csv`, `train_episodes.csv`, `run_config.json` |
 | Same-task CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/`: `cem_policy.json`, `training_log.csv`, `run_config.json` |
 | Random search | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_config.json`, `numeric_optimization_search.csv` |
 | Evaluation suite (A–E) | `python experiments/evaluate_robustness_suite.py --workers 12` (`--reuse` rebuilds tables only) | `results/main_baseline_comparison.csv`, `robustness_curve_summary.csv`, `single_vs_composite_ablation.csv`, `failure_breakdown.csv`, `region_success.csv`, `paired_comparison.csv`, `checkpoint_sensitivity.csv`, `cem_configuration_sensitivity.csv`, `training_budget_snapshots.csv`, `training_convergence.csv`, `suite_per_episode.csv` |
+| Steady-hold evaluation (80 steps) | `python experiments/evaluate_steady_hold.py` | `results/steady_hold_per_episode.csv`, `steady_hold_summary.csv`, `steady_hold_target36_traj.csv` |
 | Real trials (F) | `python experiments/analyze_real_robot_trials.py` | `results/real_robot_summary.csv`, `.md`, `.json`, `real_robot_trials.csv`, `real_robot_failure_modes.csv` |
 | Figures | `python experiments/plot_revised_figures.py` (`--only convergence robustness diagrams`) | `figures/` at 300 DPI; the diagrams contain Chinese and need a CJK font |
 | Report | `python experiments/build_report.py` | `../docs/REVISED_PAPER_REPORT.md`, `../docs/tables/*.md`, `../docs/paper_numbers.json` |
 | Verification | `python experiments/verify_report.py` | Recomputes key numbers from raw data and compares cell by cell |
 
-Supplementary experiments ship with results but are not re-run by `run_all.sh`: `extended_budget_check.py` (800k-step extension), `results/cem_configurations/` (alternative CEM configurations), and `results/legacy_pipeline_rerun/` (re-run of the original scripts).
+Supplementary experiments are not re-run by `run_all.sh`: `extended_budget_check.py` (800k-step extension), `results/cem_configurations/` (alternative CEM configurations), and `results/legacy_pipeline_rerun/` (re-run of the original scripts). Their generated results are not shipped in this git checkout; rerun them locally.
 
 ## How the report is generated
 

@@ -147,17 +147,17 @@ def ensure_default_target_splits() -> None:
             "splits": {
                 "train": {
                     "count": config.train_count,
-                    "path": str(out_dir / "train_targets.csv"),
+                    "path": str((out_dir / "train_targets.csv").relative_to(ROOT)),
                     "usage": "PPO training only",
                 },
                 "validation": {
                     "count": config.val_count,
-                    "path": str(out_dir / "val_targets.csv"),
+                    "path": str((out_dir / "val_targets.csv").relative_to(ROOT)),
                     "usage": "model/configuration selection only",
                 },
                 "test": {
                     "count": config.test_count,
-                    "path": str(out_dir / "test_targets_100.csv"),
+                    "path": str((out_dir / "test_targets_100.csv").relative_to(ROOT)),
                     "usage": "final evaluation only; not used in training or model selection",
                 },
             },
@@ -196,6 +196,7 @@ def make_fixed_env(
     use_joint_zero_offset: bool = True,
     use_link_length_error: bool = True,
     use_exec_noise: bool = True,
+    **env_kwargs,
 ):
     """Build the reaching env. Without ``disturbance_scale`` the magnitudes are used as
     passed (legacy behaviour); with it, every enabled source is injected at the standard
@@ -222,6 +223,7 @@ def make_fixed_env(
         use_exec_noise=use_exec_noise,
         settle_steps=settle_steps,
         max_steps=max_steps,
+        **env_kwargs,
     )
 
 

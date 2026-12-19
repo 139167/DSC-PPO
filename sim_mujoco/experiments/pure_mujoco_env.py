@@ -64,6 +64,12 @@ REBOUND_MM = 5.0
 TAIL_STEPS = 10
 PLATEAU_MM = 2.0
 
+# Damped Safety-Constrained PPO (DSC-PPO) steady-hold defaults
+DSC_DAMPING_RADIUS_M = 0.038
+DSC_SOFT_MARGIN_RAD = 0.20
+DSC_EXIT_PENALTY = 1.5
+DSC_STEADY_HOLD_STEPS = 10
+
 
 @dataclass(frozen=True)
 class DisturbanceConfig:
@@ -170,6 +176,14 @@ class JetArmPureMujocoReachEnv(gym.Env):
         use_joint_zero_offset: bool = True,
         use_link_length_error: bool = True,
         use_exec_noise: bool = True,
+        hold_steps: int = 1,
+        terminate_on_success: bool = True,
+        use_dsc_reward: bool = False,
+        damping_radius_m: float = DSC_DAMPING_RADIUS_M,
+        soft_margin_rad: float = DSC_SOFT_MARGIN_RAD,
+        exit_penalty: float = DSC_EXIT_PENALTY,
+        random_scale_range: tuple[float, float] | None = None,
+        clean_prob: float = 0.0,
     ):
         """``disturbance_scale`` switches between the two magnitude conventions: left at
         ``None`` the magnitudes below are used as passed (legacy behaviour), otherwise they
@@ -254,8 +268,58 @@ class JetArmPureMujocoReachEnv(gym.Env):
         self._limit_streak = np.zeros(len(POSITION_JOINTS), dtype=int)
         self._tail = deque(maxlen=TAIL_STEPS + 1)
 
+        # DSC-PPO steady-hold & reward-shaping state (defaults preserve exact vanilla behavior)
+        self.hold_steps = max(1, int(hold_steps))
+        self.terminate_on_success = bool(terminate_on_success)
+        self.use_dsc_reward = bool(use_dsc_reward)
+        self.damping_radius_m = float(damping_radius_m)
+        self.soft_margin_rad = float(soft_margin_rad)
+        self.exit_penalty = float(exit_penalty)
+        self.random_scale_range = None if random_scale_range is None else (float(random_scale_range[0]), float(random_scale_range[1]))
+        self.clean_prob = float(clean_prob)
+        self._prev_action = np.zeros(self.nu, dtype=np.float64)
+        self._hold_streak = 0
+        self._max_hold_streak = 0
+        self._ever_in_tol = False
+        self._was_in_tol = False
+        self._exit_count = 0
+        self._ever_hit_joint_limit = False
+        self._recent_in_tol = deque(maxlen=DSC_STEADY_HOLD_STEPS)
+
         self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(self.nu,), dtype=np.float32)
         self.observation_space = spaces.Box(low=-np.inf, high=np.inf, shape=(21,), dtype=np.float32)
+
+    def set_curriculum_stage(
+        self,
+        *,
+        hold_steps: int | None = None,
+        disturbance_scale: float | None = None,
+        random_scale_range: tuple[float, float] | None = None,
+        clean_prob: float | None = None,
+    ) -> None:
+        """Update stage-dependent curriculum parameters cleanly between/at episodes."""
+        if hold_steps is not None:
+            self.hold_steps = max(1, int(hold_steps))
+        if random_scale_range is not None:
+            self.random_scale_range = (float(random_scale_range[0]), float(random_scale_range[1]))
+        elif disturbance_scale is not None:
+            self.random_scale_range = None
+            self.disturbance_scale = float(disturbance_scale)
+            self._apply_episode_scale(self.disturbance_scale)
+        if clean_prob is not None:
+            self.clean_prob = float(clean_prob)
+
+    def _apply_episode_scale(self, scale: float) -> None:
+        base_sources = (
+            self.disturbance.visual_noise if self.disturbance else True,
+            self.disturbance.joint_zero_offset if self.disturbance else True,
+            self.disturbance.link_length_error if self.disturbance else True,
+            self.disturbance.exec_noise if self.disturbance else True,
+        )
+        self.disturbance = DisturbanceConfig(float(scale), *base_sources)
+        self.disturbance_label = self.disturbance.label
+        for key, value in self.disturbance.magnitudes.items():
+            setattr(self, key, float(value))
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
@@ -269,6 +333,13 @@ class JetArmPureMujocoReachEnv(gym.Env):
             self.target_index += 1
 
         self.target = self.targets[index].copy()
+        if self.random_scale_range is not None:
+            if self.rng.random() < self.clean_prob:
+                ep_scale = 0.0
+            else:
+                ep_scale = float(self.rng.uniform(*self.random_scale_range))
+            self._apply_episode_scale(ep_scale)
+
         bias = np.zeros(3, dtype=np.float64)
         if self.disturbance is None:
             # legacy draw order: target noise, then the initial joint noise
@@ -309,6 +380,14 @@ class JetArmPureMujocoReachEnv(gym.Env):
         self.min_error_m = float("inf")
         self._limit_streak = np.zeros(len(POSITION_JOINTS), dtype=int)
         self._tail.clear()
+        self._prev_action = np.zeros(self.nu, dtype=np.float64)
+        self._hold_streak = 0
+        self._max_hold_streak = 0
+        self._ever_in_tol = False
+        self._was_in_tol = False
+        self._exit_count = 0
+        self._ever_hit_joint_limit = False
+        self._recent_in_tol.clear()
         return self._obs(), {}
 
     def step(self, action):
@@ -331,12 +410,57 @@ class JetArmPureMujocoReachEnv(gym.Env):
         limit_streak = int(np.max(self._limit_streak)) if len(self._limit_streak) else 0
         hit_joint_limit = limit_streak >= LIMIT_STREAK_STEPS
         limit_joints = [POSITION_JOINTS[i] for i in np.flatnonzero(self._limit_streak >= LIMIT_STREAK_STEPS)]
+        self._ever_hit_joint_limit = self._ever_hit_joint_limit or bool(hit_joint_limit)
 
-        success = error <= self.success_threshold_m
+        in_tol = error <= self.success_threshold_m
+        self._hold_streak = self._hold_streak + 1 if in_tol else 0
+        self._max_hold_streak = max(self._max_hold_streak, self._hold_streak)
+        self._recent_in_tol.append(bool(in_tol))
+        exited = bool(self._was_in_tol and not in_tol)
+        if exited:
+            self._exit_count += 1
+        self._ever_in_tol = self._ever_in_tol or bool(in_tol)
+        self._was_in_tol = bool(in_tol)
+
+        pos_cmd = self.cmd[self.position_actuator_ids]
+        joint_margins = np.minimum(
+            pos_cmd - self.ctrl_low[self.position_actuator_ids],
+            self.ctrl_high[self.position_actuator_ids] - pos_cmd,
+        )
+        min_margin_rad = float(np.min(joint_margins)) if len(joint_margins) else float("inf")
+
+        if self.terminate_on_success:
+            success = self._hold_streak >= self.hold_steps
+        else:
+            success = len(self._recent_in_tol) >= self.hold_steps and all(
+                list(self._recent_in_tol)[-self.hold_steps :]
+            )
+        steady_hold_success = (
+            len(self._recent_in_tol) >= DSC_STEADY_HOLD_STEPS
+            and all(self._recent_in_tol)
+        )
+
         reward = -10.0 * error - 0.01 * float(np.linalg.norm(action))
-        if success:
+        if success and (self.terminate_on_success or not self.use_dsc_reward):
             reward += 5.0
-        terminated = bool(success)
+        elif in_tol and self.use_dsc_reward and not self.terminate_on_success:
+            reward += 5.0
+
+        if self.use_dsc_reward:
+            delta_a = action - self._prev_action
+            da_norm = float(np.linalg.norm(delta_a))
+            a_norm = float(np.linalg.norm(action))
+            reward -= 0.02 * da_norm
+            if error <= self.damping_radius_m:
+                reward -= (0.20 * da_norm + 0.12 * a_norm)
+            violations = np.maximum(0.0, self.soft_margin_rad - joint_margins)
+            if np.any(violations > 0.0):
+                reward -= float(np.sum(3.0 * violations + 10.0 * (violations ** 2)))
+            if exited:
+                reward -= self.exit_penalty
+
+        self._prev_action = action.copy()
+        terminated = bool(success) if self.terminate_on_success else False
         truncated = self.step_count >= self.max_steps
         info = {
             "success": bool(success),
@@ -345,8 +469,16 @@ class JetArmPureMujocoReachEnv(gym.Env):
             "min_error_mm": self.min_error_m * 1000.0,
             "steps": self.step_count,
             "hit_joint_limit": bool(hit_joint_limit),
+            "ever_hit_joint_limit": bool(self._ever_hit_joint_limit),
             "limit_joints": ";".join(limit_joints),
             "limit_streak": limit_streak,
+            "min_joint_margin_rad": min_margin_rad,
+            "hold_streak": int(self._hold_streak),
+            "max_hold_streak": int(self._max_hold_streak),
+            "ever_reached": bool(self._ever_in_tol),
+            "rebounded": bool(self._ever_in_tol and self._exit_count > 0),
+            "exit_count": int(self._exit_count),
+            "steady_hold_success": bool(steady_hold_success),
             "target_region": target_region(self.target),
             "failure_category": "" if success else classify_failure(self._tail, self.min_error_m * 1000.0, hit_joint_limit),
             "disturbance": self.disturbance_label,

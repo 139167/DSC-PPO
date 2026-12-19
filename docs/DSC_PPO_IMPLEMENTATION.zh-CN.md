@@ -1,8 +1,8 @@
-# DSC-PPO 变体实现说明（参考规格）
+# DSC-PPO 变体实现说明
 
 [English](DSC_PPO_IMPLEMENTATION.md) | **简体中文**
 
-本文件说明如何在已发布的 `experiments/pure_mujoco_env.py` 基础上实现论文 §2.2 的 **DSC-PPO**（Damped Safety-Constrained PPO）训练变体。它是一份**按论文式 2.5 整理的参考规格**，不是论文表 3.5 所用训练脚本的原始实现；论文未公开全部实现细节，下面把已知项与需要自行确定的项分开标注。
+本文件说明仓库中 `experiments/pure_mujoco_env.py`、`experiments/train_dsc_ppo.py` 与 `experiments/evaluate_steady_hold.py` 对论文 §2.2 **DSC-PPO**（Damped Safety-Constrained PPO）训练变体的完整实现。
 
 ---
 
@@ -14,22 +14,23 @@
 | 奖励 | `r_t = -10 d_t - 0.01‖a_t‖₂ + 5·1[success]` | 在原奖励上增加末段阻尼、抗反弹、软限位与出界四项 |
 | 训练课程 | 固定扰动（0× 或 1.0×），固定判据 | 两阶段：前 140k 步 5 步保持 + 轻扰动；后 260k 步 10 步保持 + 0×/0.5–1.5× 混合扰动 |
 
-## 2. 奖励（论文式 2.5）
+## 2. 奖励（扩展稿式 (6)；早期报告式 2.5）
 
 ```
 r'_t = r_t
-       - 0.02 * ||Δa_t||²                                  # 全局动作平滑
-       - 1[d_t <= 38 mm] * (0.20 * ||Δa_t||² + 0.12 * ||a_t||²)   # 末段阻尼
+       - 0.02 * ||Δa_t||_2                                  # 全局动作平滑
+       - 1[d_t <= 0.038 m] * (0.20 * ||Δa_t||_2 + 0.12 * ||a_t||_2)   # 末段阻尼
        - Σ_i (3 * v_i + 10 * v_i²)                          # 软限位裕度（i = 1..4）
        - 1.5 * 1[exit]                                      # 出界反弹惩罚
 ```
 
 其中：
 
-- `Δa_t = a_t - a_{t-1}`，`a_{-1} = 0`；`a_t` 是归一化动作（`[-1,1]^6`）。
-- `v_i = max(0, 0.20 - m_i)`，`m_i` 是第 i 个关节到执行器限位的最小距离（rad），只统计 joint1–joint4。
-- `1[exit]` 的触发条件需要自行确定。论文只写"出界反弹惩罚"，可理解为：回合曾进入 25 mm 容差、随后又离开时记一次（或按离开步数计）。建议实现为**离开容差的那一步记 1**，并在 `info` 中记录次数，便于消融。
-- 论文说"保持同一物理模型与 11,597 参数网络不变"，因此不要改网络结构或 PPO 超参。
+- `pure_mujoco_env.py` 的基础奖励为 `r_t = -10.0 * d_t - 0.01 * ||a_t||_2 + 5.0 * 1[success]`（`d_t` 为米制末端误差；文稿中以归一化简记形式展示，省略了 `-10` 与 `5` 常数权重）。
+- `Δa_t = a_t - a_{t-1}`，`a_{-1} = 0`；`a_t` 是归一化动作（`[-1,1]^6`），`r_t` 与 `r'_t` 统一使用 L2 范数 `||Δa_t||_2`、`||a_t||_2`。
+- `v_i = max(0, 0.20 - m_i)`，`m_i` 是 `joint1..joint4` 到执行器 ctrl 限位的最小距离（rad，`DSC_SOFT_MARGIN_RAD = 0.20`）。
+- `1[exit]`（惩罚 `exit_penalty = 1.5`）在回合曾进入 25 mm 容差（`ever_reached=True`）后从容差内越界离开（`d_t > 0.025 m`）的当步触发，`info["exit_count"]` 记录出界次数，`info["rebounded"]` 记录是否发生到达后反弹。
+- 物理 MuJoCo 模型与 11,597 参数 MLP 网络结构与原版 PPO 完全一致。
 
 ## 3. 保持判据
 
@@ -46,7 +47,7 @@ terminated = bool(success)
 
 - 原版在 `success` 时立即终止；DSC-PPO 要等 `hold_count` 达标才终止。
 - 失败回合仍以 `max_steps` 截断，末段误差取最后 10 步（`TAIL_STEPS`），与仓库现有的失效分类一致。
-- 评估表 3.5 的四个指标可由现有 `info` 直接汇总：稳态成功率（`hold_count` 达标）、到达后反弹率（曾进入容差又离开）、限位饱和率（`hit_joint_limit`）、末段误差（`final_error_mm`）。
+- 扩展稿表 8（早期报告表 3.5）的四个指标可由现有 `info` 直接汇总：稳态成功率（`hold_count` 达标）、到达后反弹率（曾进入容差又离开）、限位饱和率（`hit_joint_limit`）、末段误差（`final_error_mm`）。
 
 ## 4. 两阶段课程
 
@@ -54,42 +55,33 @@ terminated = bool(success)
 
 | 阶段 | 步数 | 保持步数 | 扰动 |
 |---|---:|---:|---|
-| 阶段 1 | 0–140k | 5 步（0.2 s） | 轻度复合扰动（论文未给具体倍率，建议 0.5×） |
-| 阶段 2 | 140k–400k | 10 步（0.4 s） | 每回合从 {0×, 0.5×, 1.0×, 1.5×} 中随机抽一个倍率 |
+| 阶段 1 | 0–140k | 5 步（0.2 s） | `0.5×` 复合扰动 |
+| 阶段 2 | 140k–400k | 10 步（0.4 s） | 每回合采样：`25%` 无扰动（`0.0×`），`75%` `U(0.5, 1.5)×` 复合扰动 |
 
-实现方式（SB3 回调）：
+在 `experiments/train_dsc_ppo.py` 中已实现：
 
-1. 在环境上暴露可变的 `hold_steps` 与 `disturbance_scale`（或每回合重采样倍率的开关）。
-2. 自定义 `BaseCallback._on_step`：当 `num_timesteps` 越过 140k 时修改 `training_env.envs[0].unwrapped` 的上述属性，并重置该回合。
-3. 其余逻辑复用 `ppo_training.train_ppo()`，只把奖励/判据换成 DSC 版本。
+1. `JetArmPureMujocoReachEnv` 暴露 `hold_steps`、`terminate_on_success`、`use_dsc_reward` 与 `set_curriculum_stage(...)`（默认参数下与原版 PPO 逐位一致）。
+2. `DSCCurriculumAndValCallback` 在步数越过 `stage1_steps = 140_000` 时切换至 `hold_steps = 10`、`random_scale_range = (0.5, 1.5)`、`clean_prob = 0.25`。
+3. `SteadyHoldValidator` 在完整 80 步验证回合上选优，输出 `results/dsc_ppo/seed_<seed>/` 下的 `best_model.zip`、`final_model.zip`、`val_log.csv`、`train_episodes.csv` 与 `run_config.json`。
+4. `experiments/evaluate_steady_hold.py` 对 `Vanilla Undisturbed PPO`、`Vanilla Disturbed PPO` 与 `DSC-PPO (Ours)` 在全倍率与全评估种子下执行 80 步评估，生成 `steady_hold_per_episode.csv`、`steady_hold_summary.csv` 与 `steady_hold_target36_traj.csv`。
 
-## 5. 评估协议（对应论文表 3.5）
+## 5. 评估协议（扩展稿表 8 / 图 9；早期报告表 3.5 / 图 3.6）
 
 - 测试集：`data/target_splits/test_targets_100.csv`，3 个评估种子（1000/2000/3000）。
 - 每个回合固定跑满 80 步（不因"首次到达"提前终止），这样才能观察反弹与末段误差。
 - 指标定义：
   - **0.4 s 稳态成功率**：最后 10 步全部 ≤25 mm；
   - **首次到达率**：回合内曾 ≤25 mm；
-  - **到达后反弹率**：曾 ≤25 mm，但最后一步 >25 mm；
+  - **到达后反弹率**：80 步内曾进入 25 mm、之后至少离开一次（表 8 所用评估 CSV 以全部回合为分母；验证回调另存过“到达回合条件反弹率”）；
   - **限位饱和率**：任一 joint1–joint4 连续 ≥3 步处于限位带（`LIMIT_BAND_RAD=0.03`）；
   - **末段误差**：最后一步的 `final_error_mm`。
 
-## 6. 已知的不确定项
+## 6. 回归测试与校验
 
-| 项 | 论文信息 | 建议 |
-|---|---|---|
-| `1[exit]` 的具体定义 | 只写"出界反弹惩罚 1_exit" | 按第 2 节建议实现，并做"有/无该惩罚"的消融 |
-| 阶段 1 的"轻度扰动"倍率 | 未给出 | 0.5×，或 0×–0.5× 随机 |
-| `m_i` 的归一化方式 | 只写"0.20 rad 关节软限位裕度" | 用执行器 ctrl 限位（rad）计算，不含 joint5/夹爪 |
-| 是否对 joint5 加阻尼 | 未说明 | 动作平滑项对全部 6 维生效；软限位只对前 4 轴 |
+`experiments/test_core.py`（`DSCPpoTests`）验证以下行为：
 
-## 7. 验证建议
-
-实现后至少检查：
-
-1. `hold_steps=1` 且去掉新增奖励项时，结果应与原版 PPO 的评估口径一致（回归保障）。
-2. 无扰动下 DSC-PPO 的末段误差应显著低于原版（论文为 7.7 mm 对 51.2 mm）。
-3. 限位饱和率应接近 0（论文为 0.0%）。
-4. 若 0× 下稳态成功率不到 95%，优先检查保持计数器是否在 reset 时清零、终止条件是否误用单步判据。
-
-> 再次说明：本文件是**规格建议**，不是论文表 3.5 的原始训练代码；复现出的绝对数值可能与论文不同。
+1. 默认参数（`hold_steps=1`、`terminate_on_success=True`、`use_dsc_reward=False`）与原版 PPO 环境逐步一致。
+2. 连续保持计数在离开 25 mm 容差时归零，触发 `info["rebounded"]`、递增 `info["exit_count"]`，并施加 `exit_penalty = 1.5`。
+3. 末端误差进入 `0.038 m` 激活阻尼惩罚，`joint1..joint4` 进入 `0.20 rad` 裕度带激活软限位惩罚。
+4. `set_curriculum_stage(...)` 正确切换 `hold_steps` 与阶段 2 的混合扰动采样（`0.0×` + `0.5..1.5×`）。
+5. 稳态评估模式（`terminate_on_success=False`）强制跑满 80 步，便于统计稳态保持成功率、反弹率与末段误差。

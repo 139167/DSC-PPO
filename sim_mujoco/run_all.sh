@@ -29,10 +29,11 @@ step "0  regression tests and environment audit"
 "$PYTHON" experiments/test_core.py 2>&1 | tail -n 3
 "$PYTHON" experiments/audit_environment.py | tail -n 6
 
-step "1  PPO, two variants x three seeds, 400,000 steps each"
+step "1  PPO + DSC-PPO, three variants x three seeds, 400,000 steps each"
 for seed in "${SEEDS[@]}"; do
   "$PYTHON" experiments/train_ppo_no_disturbance.py --seed "$seed" &
   "$PYTHON" experiments/train_ppo_with_disturbance.py --seed "$seed" &
+  "$PYTHON" experiments/train_dsc_ppo.py --seed "$seed" &
 done
 wait
 
@@ -46,8 +47,9 @@ wait
 step "3  fixed-configuration random-search baseline"
 "$PYTHON" experiments/train_numeric_optimization.py | tail -n 2
 
-step "4  robustness evaluation suite (experiments A-E) on the test split"
+step "4  robustness evaluation suite (experiments A-E) + steady-hold evaluation"
 "$PYTHON" experiments/evaluate_robustness_suite.py --workers 12 | tail -n 3
+"$PYTHON" experiments/evaluate_steady_hold.py | tail -n 12
 
 step "5  real-robot records (experiment F)"
 "$PYTHON" experiments/analyze_real_robot_trials.py | tail -n 2

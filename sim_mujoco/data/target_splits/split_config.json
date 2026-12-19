@@ -17,17 +17,17 @@
   "splits": {
     "train": {
       "count": 200,
-      "path": "/Users/mimiter/Downloads/sim_mujoco/data/target_splits/train_targets.csv",
+      "path": "data/target_splits/train_targets.csv",
       "usage": "PPO training only"
     },
     "validation": {
       "count": 60,
-      "path": "/Users/mimiter/Downloads/sim_mujoco/data/target_splits/val_targets.csv",
+      "path": "data/target_splits/val_targets.csv",
       "usage": "model/configuration selection only"
     },
     "test": {
       "count": 100,
-      "path": "/Users/mimiter/Downloads/sim_mujoco/data/target_splits/test_targets_100.csv",
+      "path": "data/target_splits/test_targets_100.csv",
       "usage": "final evaluation only; not used in training or model selection"
     }
   }

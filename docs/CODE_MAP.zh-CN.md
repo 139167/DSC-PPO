@@ -10,13 +10,15 @@
 
 | 想做什么 | 运行（在 `sim_mujoco/` 下） | 产出位置 |
 |---|---|---|
-| 跑回归测试 | `python experiments/test_core.py` | 终端（14 项） |
+| 跑回归测试 | `python experiments/test_core.py` | 终端（19 项） |
 | 检查环境/可达性/兼容性 | `python experiments/audit_environment.py` | `results/environment_audit.*` |
 | 训练无扰动 PPO | `python experiments/train_ppo_no_disturbance.py --seed 20260817` | `results/ppo_no_disturbance/seed_<seed>/` |
 | 训练扰动 PPO | `python experiments/train_ppo_with_disturbance.py --seed 20260817` | `results/ppo_with_disturbance/seed_<seed>/` |
+| 训练 DSC-PPO | `python experiments/train_dsc_ppo.py --seed 20260817` | `results/dsc_ppo/seed_<seed>/` |
 | 训练同任务 CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/` |
 | 训练随机搜索基线 | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_*.{json,csv}` |
 | 评估全部方法 | `python experiments/evaluate_robustness_suite.py --workers 12` | `results/*.csv`（见第 2 节） |
+| 评估 80 步稳态保持 | `python experiments/evaluate_steady_hold.py` | `results/steady_hold_*.csv` |
 | 统计实机记录 | `python experiments/analyze_real_robot_trials.py` | `results/real_robot_*` |
 | 画数据图 | `python experiments/plot_revised_figures.py` | `figures/` |
 | 生成报告 | `python experiments/build_report.py` | `docs/REVISED_PAPER_REPORT.md` 等 |
@@ -27,7 +29,7 @@
 
 ---
 
-## 2. `sim_mujoco/experiments/`（39 个文件）
+## 2. `sim_mujoco/experiments/`（41 个文件）
 
 ### 2.1 环境与公共设施
 
@@ -45,6 +47,7 @@
 | `ppo_training.py` | 共享 PPO 训练流程 | `train_ppo()`：`DummyVecEnv` + `PPO` + `ValModelSelectionCallback`；验证频率 2,500 步；保存最优/最终/50k 快照；日志 `val_log.csv`、`train_episodes.csv`、`run_config.json` |
 | `train_ppo_no_disturbance.py` | 无扰动 PPO 入口 | 训练在 clean；按 clean 验证成功率选模；保留 composite 最优作为对照 |
 | `train_ppo_with_disturbance.py` | 扰动 PPO 入口 | 训练在 1.0× composite；按 composite 验证成功率选模 |
+| `train_dsc_ppo.py` | DSC-PPO 两阶段课程入口 | 阶段 1（0–140k）：5 步保持、`0.5×` 扰动；阶段 2（140k–400k）：10 步保持、`25%` 无扰动 + `75% U(0.5,1.5)×`；`SteadyHoldValidator` |
 | `train_cem_reaching.py` | 同任务 CEM 基线 | `LinearReachPolicy`（21→6，132 参数）、`select_elites()`、`update_distribution()`；种群 25 / 精英 5 / 400k 步 |
 | `train_numeric_optimization.py` | 开环随机搜索基线 | 搜索一组固定关节目标；`joint_target_provider()`、`constant_action_provider()` |
 | `train_sac.py` | SAC 早期对照（存档） | 旧流程的 100k 步 SAC，最终论文未使用 |
@@ -56,15 +59,16 @@
 |---|---|---|
 | `evaluation_tasks.py` | 模型注册表 + 单任务 runner | `model_entries()`、`build_jobs()`、`run_job()`；保证同 `(eval_seed, target)` 下扰动一致 |
 | `evaluate_robustness_suite.py` | 实验 A–E 总入口 | 见第 1 节命令；生成 11 个 CSV |
+| `evaluate_steady_hold.py` | 80 步稳态保持评估（扩展稿表 8 / 图 9；早期报告表 3.5 / 图 3.6） | 运行原版无扰动/扰动 PPO 与 DSC-PPO 完整 80 步；生成 `steady_hold_{per_episode,summary,target36_traj}.csv` |
 | `suite_reports.py` | 逐回合结果 → 汇总表 | `mean_std_table()`、`failure_table()`、`region_table()`、`paired_comparison()`、`training_budget_table()`、`training_convergence()` |
-| `evaluate_all_methods.py` | 旧版统一评估（存档） | 100k 步时代的方法对比，已被套件取代 |
+| `evaluate_all_methods.py` | 旧版无扰动评估（存档） | 已被套件取代；`train_disturbance` 只是标签，不能用于 1.0× 对比 |
 | `extended_budget_check.py` | 80 万步延长检查（补充实验） | 论证 400k 已平台期 |
 
 ### 2.4 审计与测试
 
 | 文件 | 用途 |
 |---|---|
-| `test_core.py` | 14 项回归测试：CEM 更新方向/平滑、扰动语义、与旧环境逐位兼容、失效分类、统计口径、实机记录解析 |
+| `test_core.py` | 19 项回归测试：CEM 更新方向/平滑、扰动语义、与旧环境逐位兼容、DSC-PPO 奖励/保持/课程、失效分类、统计口径、实机记录解析 |
 | `audit_environment.py` | 体检总入口：可达性 + 运行时 + 与旧环境逐步一致性 |
 | `audit_reachability.py` | 360 个目标在关节限位内的可达性与最小裕度 |
 | `audit_runtime.py` | 环境逐步一致性（40 回合 × 3,200 步，观测/奖励差值为 0） |
@@ -156,6 +160,9 @@ graph TD
     validation --> ppo_training
     ppo_training --> train_ppo_no_disturbance
     ppo_training --> train_ppo_with_disturbance
+    pure_mujoco_env --> train_dsc_ppo
+    ppo_training --> train_dsc_ppo
+    validation --> train_dsc_ppo
     common --> train_cem_reaching
     common --> train_numeric_optimization
     validation --> train_cem_reaching
@@ -163,6 +170,7 @@ graph TD
     train_cem_reaching --> evaluation_tasks
     evaluation_tasks --> evaluate_robustness_suite
     suite_reports --> evaluate_robustness_suite
+    pure_mujoco_env --> evaluate_steady_hold
     evaluate_robustness_suite --> plot_robustness
     suite_reports --> report_tables_results
     report_tables_results --> build_report
@@ -186,6 +194,6 @@ graph TD
 
 ## 8. 新旧流程区分
 
-- **当前流程（论文使用）**：`pure_mujoco_env` + `ppo_training` + `train_cem_reaching` + `evaluate_robustness_suite`，预算 400k，单步首次到达判据。
+- **当前流程（论文使用）**：`pure_mujoco_env` + `ppo_training` + `train_cem_reaching` + `evaluate_robustness_suite`（预算 400k，单步首次到达判据），以及 `train_dsc_ppo` + `evaluate_steady_hold`（400k 两阶段课程，10 步 / 0.4 s 稳态保持判据）。
 - **旧流程（存档，不在 `run_all.sh` 中）**：`cem_direct.py`（抓取-抬升）、`train_sac.py`、`evaluate_all_methods.py`、`plot_sac.py`、`plot_cem_direct.py`、`write_report.py`。旧流程的 CEM 与 PPO 任务不同，成功率不可直接相减；`fair_ppo_cem_experiment.md` 记录了 100k 预算下的对齐尝试。
 - **报告生成**：`build_report.py` 需要 `docs/src/` 正文源文件；本发布未包含这些源文件，因此 `run_all.sh` 在缺少 `docs/src` 时会跳过报告步骤（见 `run_all.sh` 第 7 步）。

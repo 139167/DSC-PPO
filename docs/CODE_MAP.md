@@ -10,13 +10,15 @@ This file explains every file in the repository: what it solves, which data it r
 
 | Goal | Command (from `sim_mujoco/`) | Output |
 |---|---|---|
-| Run regression tests | `python experiments/test_core.py` | Terminal (14 tests) |
+| Run regression tests | `python experiments/test_core.py` | Terminal (19 tests) |
 | Audit environment/reachability/compatibility | `python experiments/audit_environment.py` | `results/environment_audit.*` |
 | Train clean PPO | `python experiments/train_ppo_no_disturbance.py --seed 20260817` | `results/ppo_no_disturbance/seed_<seed>/` |
 | Train disturbance PPO | `python experiments/train_ppo_with_disturbance.py --seed 20260817` | `results/ppo_with_disturbance/seed_<seed>/` |
+| Train DSC-PPO | `python experiments/train_dsc_ppo.py --seed 20260817` | `results/dsc_ppo/seed_<seed>/` |
 | Train same-task CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/` |
 | Train random-search baseline | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_*.{json,csv}` |
 | Evaluate all methods | `python experiments/evaluate_robustness_suite.py --workers 12` | `results/*.csv` (see section 2) |
+| Evaluate 80-step steady-hold | `python experiments/evaluate_steady_hold.py` | `results/steady_hold_*.csv` |
 | Analyze real trials | `python experiments/analyze_real_robot_trials.py` | `results/real_robot_*` |
 | Plot data figures | `python experiments/plot_revised_figures.py` | `figures/` |
 | Build report | `python experiments/build_report.py` | `docs/REVISED_PAPER_REPORT.md` etc. |
@@ -27,7 +29,7 @@ This file explains every file in the repository: what it solves, which data it r
 
 ---
 
-## 2. `sim_mujoco/experiments/` (39 files)
+## 2. `sim_mujoco/experiments/` (41 files)
 
 ### 2.1 Environment and shared utilities
 
@@ -45,6 +47,7 @@ This file explains every file in the repository: what it solves, which data it r
 | `ppo_training.py` | Shared PPO training routine | `train_ppo()`: `DummyVecEnv` + `PPO` + `ValModelSelectionCallback`; validation every 2,500 steps; best/final/50k snapshots; `val_log.csv`, `train_episodes.csv`, `run_config.json` |
 | `train_ppo_no_disturbance.py` | Clean PPO entry | Trains on clean; selects on clean validation success; keeps the composite best as an alternate |
 | `train_ppo_with_disturbance.py` | Disturbance PPO entry | Trains on 1.0× composite; selects on composite validation success |
+| `train_dsc_ppo.py` | DSC-PPO two-stage curriculum entry | Stage 1 (0–140k): 5-step hold, `0.5×` disturbance; Stage 2 (140k–400k): 10-step hold, `25%` clean + `75% U(0.5,1.5)×`; `SteadyHoldValidator` |
 | `train_cem_reaching.py` | Same-task CEM baseline | `LinearReachPolicy` (21→6, 132 parameters), `select_elites()`, `update_distribution()`; population 25 / elites 5 / 400k steps |
 | `train_numeric_optimization.py` | Open-loop random-search baseline | Searches one fixed joint target; `joint_target_provider()`, `constant_action_provider()` |
 | `train_sac.py` | Early SAC comparison (archived) | Legacy 100k-step SAC; not used in the final paper |
@@ -56,15 +59,16 @@ This file explains every file in the repository: what it solves, which data it r
 |---|---|---|
 | `evaluation_tasks.py` | Model registry + single-job runner | `model_entries()`, `build_jobs()`, `run_job()`; ensures identical disturbances for the same `(eval_seed, target)` |
 | `evaluate_robustness_suite.py` | Entry point of experiments A–E | See commands above; produces 11 CSVs |
+| `evaluate_steady_hold.py` | 80-step steady-hold evaluator (expanded Table 8 / Fig. 9; earlier report Table 3.5 / Fig. 3.6) | Runs Vanilla Undisturbed/Disturbed PPO and DSC-PPO for full 80 steps; outputs `steady_hold_{per_episode,summary,target36_traj}.csv` |
 | `suite_reports.py` | Per-episode results → summary tables | `mean_std_table()`, `failure_table()`, `region_table()`, `paired_comparison()`, `training_budget_table()`, `training_convergence()` |
-| `evaluate_all_methods.py` | Legacy unified evaluation (archived) | 100k-step method comparison, superseded by the suite |
+| `evaluate_all_methods.py` | Legacy no-disturbance evaluation (archived) | Superseded by the suite; `train_disturbance` is only a label and must not be used for 1.0× comparisons |
 | `extended_budget_check.py` | 800k-step extension check (supplementary) | Shows the 400k budget is on the plateau |
 
 ### 2.4 Audits and tests
 
 | File | Purpose |
 |---|---|
-| `test_core.py` | 14 regression tests: CEM elite direction/smoothing, disturbance semantics, bit-for-bit compatibility with the legacy environment, failure classification, statistics, real-trial parsing |
+| `test_core.py` | 19 regression tests: CEM elite direction/smoothing, disturbance semantics, bit-for-bit compatibility with the legacy environment, DSC-PPO reward/hold/curriculum, failure classification, statistics, real-trial parsing |
 | `audit_environment.py` | Audit entry point: reachability + runtime + step-by-step legacy consistency |
 | `audit_reachability.py` | Reachability and minimum joint-limit margin of the 360 targets |
 | `audit_runtime.py` | Step-by-step consistency (40 episodes × 3,200 steps, observation/reward difference = 0) |
@@ -156,6 +160,9 @@ graph TD
     validation --> ppo_training
     ppo_training --> train_ppo_no_disturbance
     ppo_training --> train_ppo_with_disturbance
+    pure_mujoco_env --> train_dsc_ppo
+    ppo_training --> train_dsc_ppo
+    validation --> train_dsc_ppo
     common --> train_cem_reaching
     common --> train_numeric_optimization
     validation --> train_cem_reaching
@@ -163,6 +170,7 @@ graph TD
     train_cem_reaching --> evaluation_tasks
     evaluation_tasks --> evaluate_robustness_suite
     suite_reports --> evaluate_robustness_suite
+    pure_mujoco_env --> evaluate_steady_hold
     evaluate_robustness_suite --> plot_robustness
     suite_reports --> report_tables_results
     report_tables_results --> build_report
@@ -186,6 +194,6 @@ graph TD
 
 ## 8. Current vs legacy flows
 
-- **Current flow (used in the paper)**: `pure_mujoco_env` + `ppo_training` + `train_cem_reaching` + `evaluate_robustness_suite`, 400k budget, single-step first-arrival criterion.
+- **Current flow (used in the paper)**: `pure_mujoco_env` + `ppo_training` + `train_cem_reaching` + `evaluate_robustness_suite` (400k budget, single-step first-arrival criterion) plus `train_dsc_ppo` + `evaluate_steady_hold` (400k two-stage curriculum, 10-step / 0.4 s steady-hold criterion).
 - **Legacy flow (archived, not in `run_all.sh`)**: `cem_direct.py` (grasp-and-lift), `train_sac.py`, `evaluate_all_methods.py`, `plot_sac.py`, `plot_cem_direct.py`, `write_report.py`. The legacy CEM and PPO solve different tasks, so their success rates cannot be subtracted; `fair_ppo_cem_experiment.md` records the 100k-budget alignment attempt.
 - **Report generation**: `build_report.py` needs the prose sources in `docs/src/`; this release does not include them, so `run_all.sh` skips the report step when `docs/src` is absent (see step 7 of `run_all.sh`).

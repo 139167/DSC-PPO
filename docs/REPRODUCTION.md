@@ -85,11 +85,12 @@ python experiments/split_targets.py --seed 20260817
 python experiments/test_core.py
 ```
 
-Expected: **14 tests pass**. Coverage:
+Expected: **19 tests pass**. Coverage:
 
 - CEM elite direction and smoothing update (regressions for two historical bugs)
 - Disturbance "global scale × switches" semantics; 0× equals the clean environment
 - Step-by-step consistency with the legacy handoff environment (40 episodes × 3,200 steps, observation/reward difference = 0)
+- DSC-PPO defaults compatibility, hold-streak exit penalty, terminal damping, soft-limit margin, curriculum transition, and 80-step steady-hold eval mode
 - Failure classification (limit, overshoot, steady-state bias, convergence timeout, divergence)
 - Statistics conventions (mean/s.d./paired difference)
 - Real-trial parsing (39 records, G26 missing)
@@ -113,6 +114,8 @@ Expected: all 360 targets are reachable within joint limits (minimum margin abou
 python experiments/train_ppo_no_disturbance.py --seed 20260817
 # disturbance (1.0x composite)
 python experiments/train_ppo_with_disturbance.py --seed 20260817
+# DSC-PPO steady-hold two-stage curriculum (0-140k 5-step hold -> 140k-400k 10-step hold)
+python experiments/train_dsc_ppo.py --seed 20260817
 ```
 
 Outputs: `results/ppo_<variant>/seed_<seed>/`
@@ -132,6 +135,7 @@ Outputs: `results/ppo_<variant>/seed_<seed>/`
 ```bash
 python experiments/train_ppo_no_disturbance.py --seeds 20260817 20260818 20260819
 python experiments/train_ppo_with_disturbance.py --seeds 20260817 20260818 20260819
+python experiments/train_dsc_ppo.py --seeds 20260817 20260818 20260819
 ```
 
 ### 5.3 CEM and random search
@@ -154,10 +158,11 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 ---
 
-## 6. Evaluation (experiments A–E)
+## 6. Evaluation (experiments A–E & steady-hold)
 
 ```bash
 python experiments/evaluate_robustness_suite.py --workers 12
+python experiments/evaluate_steady_hold.py
 ```
 
 - `--reuse`: reuse the existing `suite_per_episode.csv` and only rebuild summary tables (useful when changing statistics conventions).

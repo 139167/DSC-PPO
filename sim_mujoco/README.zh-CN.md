@@ -16,18 +16,20 @@ python experiments/verify_report.py      # 只做复核：报告是否与 result
 
 | 步骤 | 命令 | 产出 |
 |---|---|---|
-| 回归测试 | `python experiments/test_core.py` | 14 项测试（CEM 更新规则、扰动语义、与原环境的逐位兼容、失效分类、统计口径、实机记录） |
+| 回归测试 | `python experiments/test_core.py` | 19 项测试（CEM 更新规则、扰动语义、与原环境的逐位兼容、DSC-PPO 奖励/保持/课程、失效分类、统计口径、实机记录） |
 | 体检 | `python experiments/audit_environment.py` | `results/environment_audit.json`、`.md`、`environment_audit_reachability.csv` |
 | PPO 训练 | `python experiments/train_ppo_no_disturbance.py --seed 20260817`（`..._with_disturbance.py` 同理；种子 20260817 / 20260818 / 20260819） | `results/ppo_<variant>/seed_<seed>/`：`best_model.zip`、`final_model.zip`、每 5 万步一个快照、`val_log.csv`、`train_episodes.csv`、`run_config.json` |
+| DSC-PPO 训练 | `python experiments/train_dsc_ppo.py --seed 20260817`（种子 20260817 / 20260818 / 20260819） | `results/dsc_ppo/seed_<seed>/`：`best_model.zip`、`final_model.zip`、`val_log.csv`、`train_episodes.csv`、`run_config.json` |
 | 同任务 CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/`：`cem_policy.json`、`training_log.csv`、`run_config.json` |
 | 固定构型随机搜索 | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_config.json`、`numeric_optimization_search.csv` |
 | 评估套件（实验 A–E） | `python experiments/evaluate_robustness_suite.py --workers 12`（`--reuse` 只重建表格） | `results/main_baseline_comparison.csv`、`robustness_curve_summary.csv`、`single_vs_composite_ablation.csv`、`failure_breakdown.csv`、`region_success.csv`、`paired_comparison.csv`、`checkpoint_sensitivity.csv`、`cem_configuration_sensitivity.csv`、`training_budget_snapshots.csv`、`training_convergence.csv`、`suite_per_episode.csv` |
+| 稳态保持评估（80 步） | `python experiments/evaluate_steady_hold.py` | `results/steady_hold_per_episode.csv`、`steady_hold_summary.csv`、`steady_hold_target36_traj.csv` |
 | 实机记录（实验 F） | `python experiments/analyze_real_robot_trials.py` | `results/real_robot_summary.csv`、`.md`、`.json`、`real_robot_trials.csv`、`real_robot_failure_modes.csv` |
 | 作图 | `python experiments/plot_revised_figures.py`（`--only convergence robustness diagrams`） | `figures/`，300 DPI；示意图含中文，需要一个中文字体 |
 | 报告 | `python experiments/build_report.py` | `../docs/REVISED_PAPER_REPORT.md`、`../docs/tables/*.md`、`../docs/paper_numbers.json` |
 | 复核 | `python experiments/verify_report.py` | 从原始数据重算关键数字并与报告逐格比对 |
 
-补充实验（随包附带结果，不在 `run_all.sh` 中重跑）：`extended_budget_check.py`（80 万步延长检查）、`results/cem_configurations/`（CEM 替代配置）、`results/legacy_pipeline_rerun/`（原始脚本的重跑核对）。
+补充实验不在 `run_all.sh` 中重跑：`extended_budget_check.py`（80 万步延长检查）、`results/cem_configurations/`（CEM 替代配置）、`results/legacy_pipeline_rerun/`（原始脚本的重跑核对）。它们生成的结果不在本 git 检出中，需要在本机重跑。
 
 ## 报告的生成方式
 
