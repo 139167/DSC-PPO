@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 — 2026-12-19
+
+### Fixed
+
+- Removed the unverified “howpublished” venue from both README BibTeX entries.
+  The project has not been selected or published; no journal, conference or
+  program venue is asserted by the citation metadata.
+
 ## 1.1.0 — 2026-12-19
 
 ### Added

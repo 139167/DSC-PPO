@@ -16,7 +16,7 @@ authors:
     email: mitermi@163.com
     affiliation: Shanghai Starriver Bilingual School
 year: 2026
-version: 1.1.0
+version: 1.1.1
 license: MIT
 repository-code: "https://github.com/139167/DSC-PPO"
 keywords:

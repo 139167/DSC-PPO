@@ -462,7 +462,6 @@ python experiments/evaluate_steady_hold.py
   title        = {Damped Safety-Constrained PPO for Disturbance-Resistant
                   Reaching and Steady Holding on a Desktop Manipulator},
   year         = {2026},
-  howpublished = {Shanghai Science Seed International Exchange Program},
   url          = {https://github.com/139167/DSC-PPO}
 }
 ```
