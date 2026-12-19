@@ -1,0 +1,10 @@
+experiment,duration,n_targets,zero,one,le1,max,mae
+fixed_home_19,0.5,19,7,5,12,4.0,1.263
+fixed_home_19,1.0,19,8,8,16,3.0,0.789
+fixed_home_19,1.5,19,12,6,18,2.0,0.421
+fixed_home_19,2.5,19,7,6,13,4.0,1.158
+fixed_home_19,3.0,19,6,3,9,4.0,1.421
+start_specific_19,0.5,19,3,5,8,5.0,1.842
+start_specific_19,1.0,19,8,8,16,3.0,0.789
+start_specific_19,1.5,19,12,7,19,1.0,0.368
+start_specific_19,2.5,19,8,7,15,2.0,0.789

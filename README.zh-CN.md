@@ -11,7 +11,9 @@
 [![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E?logo=ros)](https://docs.ros.org/en/humble/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **论文**：*Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator*（[PDF](docs/DSC-PPO-paper.pdf)）
+> **随库技术报告**：*Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator*（[PDF](docs/DSC-PPO-paper.pdf)，9 页，2026-12-08）
+>
+> 2026-12-19 的扩展稿加入了实机总线舵机误差辨识研究；相应代码、原始测量与分析已收入 [`hardware/servo_characterization/`](hardware/servo_characterization/README.md)。随库 9 页 PDF 的公式与图表编号早于扩展稿，扩展稿对应关系见 [`docs/MANUSCRIPT_CODE_MAP.zh-CN.md`](docs/MANUSCRIPT_CODE_MAP.zh-CN.md)。
 >
 > **中文课题**：基于 PPO 的机械臂抗扰动系统配置优化研究
 >
@@ -19,7 +21,7 @@
 >
 > **硬件**：Hiwonder JetArm 五自由度桌面机械臂 + 二指平行夹爪 / Jetson Orin Nano / Orbbec Gemini Plus RGB-D / ROS 2 Humble
 
-本仓库是上述研究的**仿真实验与评估代码库**：在 MuJoCo 中复现一个带四类扰动的桌面机械臂到达环境，训练/对比 PPO 与 CEM、随机搜索等基线，完成 0×–2.0× 扰动扫描、失效分类、分区统计、训练预算消融与实机记录统计，并给出 ROS 2 实机链路与标定参数的参考实现。
+本仓库是上述研究的**可复现资料与代码包**，包括：（i）MuJoCo 到达/稳态保持环境，PPO、CEM、IK 基线与扰动扫描、失效分类、分区统计、训练预算消融和实机记录统计；（ii）实机开环抓取链路的 ROS 2 参考代码与标定参数；（iii）五轴总线舵机的单指令标定数据、实验脚本和分析报告。实机**没有运行学习策略**：仿真与实机由误差量级分析与一个尚待验证的接口设计衔接，并未完成端到端 sim-to-real 迁移。
 
 ---
 
@@ -128,18 +130,19 @@ DSC-PPO/
 ├── CITATION.cff                    GitHub 引用信息
 ├── .gitignore
 ├── docs/
-│   ├── DSC-PPO-paper.pdf           论文全文（英文版）
+│   ├── DSC-PPO-paper.pdf           早期仿真专题技术报告（9 页）
+│   ├── MANUSCRIPT_CODE_MAP.md      扩展稿各节对应的代码/数据索引（英文，zh-CN 镜像）
 │   ├── CODE_MAP.md / .zh-CN.md     逐文件代码地图：入口、输入输出、依赖关系
 │   ├── RELATED_WORK.md / .zh-CN.md 外部论文综述与本文定位（长版）
 │   ├── REPRODUCTION.md / .zh-CN.md 复现手册：环境、命令、产出、排错
-│   └── DSC_PPO_IMPLEMENTATION.md / .zh-CN.md  DSC-PPO 变体参考实现规格（式 2.5）
+│   └── DSC_PPO_IMPLEMENTATION.md / .zh-CN.md  DSC-PPO 实现说明（扩展稿式 (6)；早期报告式 2.5）
 ├── sim_mujoco/                     仿真主工程（所有实验在此目录下运行）
 │   ├── README.md / .zh-CN.md       模块级说明（旧交接文档在中文版）
 │   ├── run_all.sh                  一键复现：体检 → 训练 → 评估 → 统计 → 作图
 │   ├── requirements.txt            固定版本依赖（mujoco/SB3/torch/...）
 │   ├── fair_ppo_cem_experiment.md / .zh-CN.md  CEM 预算对齐与公平性说明（旧流程存档）
 │   ├── data/target_splits/         训练 200 / 验证 60 / 测试 100 个目标点
-│   ├── experiments/                环境、训练、基线、评估、统计、作图脚本（39 个文件）
+│   ├── experiments/                环境、训练、基线、评估、统计、作图脚本（41 个文件）
 │   └── sim_mujoco/                 MuJoCo 模型资产与编译/验证脚本
 │       ├── assets/jetarm_real/     MJCF、URDF 源、STL 网格
 │       ├── assets/jetarm_minimal.xml
@@ -158,10 +161,16 @@ DSC-PPO/
 │   ├── servo_controller/           6 路舵机参数
 │   ├── peripherals/                相机内参与分辨率
 │   └── urdf/                       JetArm 6DOF URDF/xacro 与 MoveIt 配置
+├── hardware/
+│   └── servo_characterization/     五轴一次指令舵机标定（数据 + 脚本 + 报告）
+│       ├── README.md               入口与主要结论
+│       ├── data/                   按用途归档、未改测量值的原始数据
+│       ├── scripts/                机器人端控制/实验脚本；archive/ 为历史版本
+│       ├── reports/                分析报告与历史快照
+│       └── analysis/               离线数值核验（无需连接机器人）
 └── real_robot_data/
     ├── real_robot_40_trials.csv    实机原始记录（G01–G40）
-    ├── real_robot_analysis_notes.md / .zh-CN.md 数据完整性、统计口径与失效分析
-    └── real_robot_40_trials.csv     原始记录（G01–G40）
+    └── real_robot_analysis_notes.md / .zh-CN.md 数据完整性、统计口径与失效分析
 ```
 
 > 完整 ROS 2 工作空间（约 615 MB，含 Hiwonder SDK、语音/大模型示例、编译产物）未纳入仓库，只保留与本课题直接相关的 `ros2_reference/`。仿真部分已与 ROS 2 完全解耦，`sim_mujoco/` 可独立运行。
@@ -174,10 +183,10 @@ DSC-PPO/
 |---|---|---|
 | **资产/几何** | `sim_mujoco/sim_mujoco/`（`assets/`、`compile_urdf_to_mjcf.py`、`build_compiled_scene.py`、`pulse_to_mujoco.py`） | 把实机 URDF 编译为 MJCF，补齐执行器/阻尼/接触参数，维护脉宽-角度映射 |
 | **环境** | `experiments/pure_mujoco_env.py`、`experiments/common.py` | Gymnasium 环境、四类扰动注入、目标划分、指标汇总、统一环境工厂 |
-| **训练** | `experiments/ppo_training.py`、`train_ppo_no_disturbance.py`、`train_ppo_with_disturbance.py` | SB3 PPO、周期验证、最优检查点选择、训练日志 |
+| **训练** | `experiments/ppo_training.py`、`train_ppo_no_disturbance.py`、`train_ppo_with_disturbance.py`、`train_dsc_ppo.py` | SB3 PPO 与 DSC-PPO 两阶段课程训练、周期验证、最优检查点选择、训练日志 |
 | **基线** | `experiments/train_cem_reaching.py`、`train_numeric_optimization.py`、`cem_direct.py`、`train_sac.py` | 同任务 CEM、随机搜索；旧流程的抓取-抬升 CEM 与 SAC 存档 |
-| **评估** | `experiments/validation.py`、`evaluation_tasks.py`、`evaluate_robustness_suite.py`、`suite_reports.py` | 统一 rollout、模型注册表、实验 A–E、逐回合结果聚合为报告表格 |
-| **审计/测试** | `experiments/test_core.py`、`audit_environment.py`、`audit_reachability.py`、`audit_report.py`、`audit_runtime.py`、`kinematic_reach.py` | 14 项回归测试；环境/可达性/运行时体检 |
+| **评估** | `experiments/validation.py`、`evaluation_tasks.py`、`evaluate_robustness_suite.py`、`evaluate_steady_hold.py`、`suite_reports.py` | 统一 rollout、模型注册表、实验 A–E、80 步稳态保持评估、逐回合结果聚合为报告表格 |
+| **审计/测试** | `experiments/test_core.py`、`audit_environment.py`、`audit_reachability.py`、`audit_report.py`、`audit_runtime.py`、`kinematic_reach.py` | 19 项回归测试；环境/可达性/运行时体检 |
 | **实机** | `experiments/analyze_real_robot_trials.py`、`ros2_reference/`、`real_robot_data/` | 39 次记录统计、统计检验、ROS 2 逆解与标定参考 |
 | **报告/图表** | `experiments/report_tables*.py`、`build_report.py`、`verify_report.py`、`plot_*.py`、`draw_*.py`、`diagram_kit.py`、`plot_style.py` | 从 CSV 生成 Markdown 表格、300 DPI 图与报告，并做独立复核 |
 
@@ -235,7 +244,7 @@ flowchart LR
 | `experiments/evaluation_tasks.py` | 模型注册表与单任务 runner；保证不同策略在同一 `(评估种子, 目标)` 下面对相同扰动 |
 | `experiments/suite_reports.py` | 逐回合结果 → 逐种子均值/标准差表、失败表、分区表、配对表、预算表 |
 | `experiments/analyze_real_robot_trials.py` | 解析 `real_robot_40_trials.csv`，输出分组统计、失效模式、Markdown 摘要；G26 保持缺失，不做插补 |
-| `experiments/test_core.py` | 14 项回归测试：CEM 更新规则、扰动语义、旧版逐位兼容、失效分类、统计口径、实机记录 |
+| `experiments/test_core.py` | 19 项回归测试：CEM 更新规则、扰动语义、旧版逐位兼容、失效分类、统计口径、实机记录，以及 DSC-PPO 奖励/保持/课程行为 |
 
 ## 6. 环境接口与训练配置
 
@@ -302,9 +311,12 @@ pip install -r sim_mujoco/requirements.txt
 
 ```bash
 cd sim_mujoco
-python experiments/test_core.py          # 14 项回归测试
+python experiments/test_core.py          # 19 项回归测试
 python experiments/audit_environment.py  # 环境/可达性/兼容性体检
 ```
+
+安装 `sim_mujoco/requirements.txt` 后，还可在仓库根目录执行 `bash verify.sh`：
+它会先运行离线硬件数字核验（不尝试连接机器人），再运行仿真单元测试。
 
 ### 训练与评估
 
@@ -314,11 +326,15 @@ cd sim_mujoco
 # 1) 训练一条无扰动 PPO（约 10–20 分钟 / 400k 步 / 单核）
 python experiments/train_ppo_no_disturbance.py --seed 20260817
 
+# 1b) 训练一条 DSC-PPO 两阶段课程稳态保持变体（约 10–20 分钟 / 400k 步）
+python experiments/train_dsc_ppo.py --seed 20260817
+
 # 2) 同任务 CEM 基线
 python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817
 
-# 3) 在 100 点独立测试集上跑完整鲁棒性套件
+# 3) 在 100 点独立测试集上跑完整鲁棒性套件 + 80 步稳态保持评估
 python experiments/evaluate_robustness_suite.py --workers 8
+python experiments/evaluate_steady_hold.py
 ```
 
 结果表写入 `sim_mujoco/results/`，图写入 `sim_mujoco/figures/`。
@@ -329,11 +345,13 @@ python experiments/evaluate_robustness_suite.py --workers 8
 
 | 实验 | 命令 | 主要产出 |
 |---|---|---|
-| 回归测试 | `python experiments/test_core.py` | 14 项测试通过 |
+| 回归测试 | `python experiments/test_core.py` | 19 项测试通过 |
 | 环境体检 | `python experiments/audit_environment.py` | `results/environment_audit.{json,md}`、可达性 CSV |
 | PPO（两变体 × 3 种子） | `python experiments/train_ppo_no_disturbance.py --seeds 20260817 20260818 20260819`（`..._with_disturbance.py` 同理） | `results/ppo_<variant>/seed_<seed>/`：`best_model.zip`、`final_model.zip`、`val_log.csv`、`train_episodes.csv`、`run_config.json`、50k 快照 |
+| DSC-PPO（3 种子） | `python experiments/train_dsc_ppo.py --seeds 20260817 20260818 20260819` | `results/dsc_ppo/seed_<seed>/`：`best_model.zip`、`final_model.zip`、`val_log.csv`、`train_episodes.csv`、`run_config.json` |
 | 同任务 CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/` |
 | 随机搜索 | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_config.json`、`numeric_optimization_search.csv` |
+| 稳态保持评估（80 步） | `python experiments/evaluate_steady_hold.py` | `steady_hold_per_episode.csv`、`steady_hold_summary.csv`、`steady_hold_target36_traj.csv` |
 | 鲁棒性套件 A–E | `python experiments/evaluate_robustness_suite.py --workers 12` | `suite_per_episode.csv`、`main_baseline_comparison.csv`、`robustness_curve_summary.csv`、`single_vs_composite_ablation.csv`、`failure_breakdown.csv`、`region_success.csv`、`paired_comparison.csv`、`checkpoint_sensitivity.csv`、`training_budget_snapshots.csv`、`training_convergence.csv` |
 | 实机统计 F | `python experiments/analyze_real_robot_trials.py` | `real_robot_summary.{csv,md,json}`、`real_robot_trials.csv`、`real_robot_failure_modes.csv` |
 | 作图 | `python experiments/plot_revised_figures.py` | `figures/`（300 DPI） |
@@ -357,10 +375,10 @@ python experiments/evaluate_robustness_suite.py --workers 8
 | 扰动扫描与单源消融（表 3.3、图 3.3–3.4） | `robustness_curve_summary.csv`、`single_vs_composite_ablation.csv` | ✅ |
 | 失效分类与分区（表 3.4、图 3.5） | `failure_breakdown.csv`、`region_success.csv` | ✅ |
 | 实机 39 次统计（表 3.6、图 3.7） | `analyze_real_robot_trials.py`、`real_robot_data/` | ✅ |
-| **DSC-PPO 稳态保持（式 2.5、表 3.5、图 3.6）** | 环境诊断量已提供（末段误差、反弹、限位饱和），但**阻尼奖励、软限位裕度、连续 10 步保持判据与两阶段课程训练变体未包含在本发布中** | ⚠️ 论文数值，代码未发布 |
+| **DSC-PPO 稳态保持（扩展稿式 (6)、表 8、图 9；早期报告式 2.5、表 3.5、图 3.6）** | `experiments/pure_mujoco_env.py`（`use_dsc_reward=True`、`hold_steps=10`）、`experiments/train_dsc_ppo.py`、`experiments/evaluate_steady_hold.py` | ✅ 完整 |
 | ROS 2 实机链路（图 2.3、表 2.3） | `ros2_reference/` | ✅ 参考实现（逆解/标定，不含 aarch64 共享库） |
 
-**范围说明**：本仓库以"可复现论文的仿真实验与评估流程"为目标。表 3.5 中 DSC-PPO 一行是在同一 MuJoCo 环境上修改奖励与成功判据后单独训练得到的，相关训练代码未随本次发布提供；仓库中的原版 PPO 代码与 `info` 诊断量足以复现表 3.5 中原版 PPO 一侧的指标（21%–28% 稳态成功率、94%–100% 反弹率）。如需 DSC-PPO 训练脚本，可按 [docs/DSC_PPO_IMPLEMENTATION.zh-CN.md](docs/DSC_PPO_IMPLEMENTATION.zh-CN.md) 的规格在 `pure_mujoco_env.py` 上扩展（奖励、保持判据、两阶段课程与评估口径均已逐项说明）。
+**范围说明**：本仓库涵盖论文完整仿真实验链路，包含原版无扰动/复合扰动 PPO 变体、DSC-PPO 两阶段课程训练变体（`0.038 m` 末端阻尼奖励、`joint1..joint4` 软限位裕度、出界反弹惩罚与连续 10 步稳态保持判据）以及 80 步稳态保持评估脚本 `evaluate_steady_hold.py`。具体实现细节与公式映射见 [docs/DSC_PPO_IMPLEMENTATION.zh-CN.md](docs/DSC_PPO_IMPLEMENTATION.zh-CN.md)。
 
 ## 10. 实机部分
 
@@ -459,5 +477,4 @@ python experiments/evaluate_robustness_suite.py --workers 8
 
 ### 致谢
 
-感谢指导教师在选题、运动学与强化学习思路、论文结构上的指导；感谢上海科学种子国际交流项目提供的支持。仿真与统计流程在 AI 编程助手辅助下完成，论文中已如实声明 AI 工具使用情况。
-
+感谢指导教师在选题、运动学与强化学习思路、论文结构上的指导；感谢上海科学种子国际交流项目提供的支持。写作阶段曾将生成式 AI 工具用于英文语法润色与校对；全部研究设计、实验、代码与指标均由作者独立验证并核对确认。

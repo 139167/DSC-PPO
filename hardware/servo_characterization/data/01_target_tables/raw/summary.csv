@@ -1,0 +1,6 @@
+axis,role,home,rows,reachable,n0,n1,gap,unreachable,pct_zero_reachable,pct_one_reachable,max_abs_error,unreachable_targets
+1,base,0,1001,1000,752,242,6,1,75.2,24.2,2,1000
+2,shoulder,589,1001,1000,771,228,1,1,77.1,22.8,2,1000
+3,elbow,868,1001,995,805,188,2,6,80.9,18.89,2,6 endpoints
+5,wrist_roll,520,1001,1000,756,244,0,1,75.6,24.4,1,0
+10,gripper,524,1001,562,326,219,17,439,58.01,38.97,3,0-130;693-1000

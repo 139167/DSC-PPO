@@ -1,0 +1,4 @@
+axis,file,rows,reachable,n0,n1,gap,unreachable,pct_one_reachable,max_abs_error,note
+1,axis1_target_table_final.csv,1001,1000,802,198,0,1,19.8,1,closed-loop/corrected; not a one-shot table
+1,axis1_target_table_v2.csv,1001,1000,801,198,1,1,19.8,2,closed-loop/corrected; not a one-shot table
+2,axis2_target_table_v2.csv,1001,1000,810,188,2,1,18.8,3,closed-loop/corrected; not a one-shot table

@@ -1,0 +1,23 @@
+{
+  "axis": 1,
+  "role": "base",
+  "home": 0,
+  "hold_pose": {"2": 589, "3": 868, "4": 999, "5": 520, "10": 524},
+  "hold_note": "ID4 held at 998/999 during different runs; other joints held at measured positions",
+  "sweep_temp_range_C": [43, 55],
+  "correction_temp_range_C": [38, 50],
+  "method": "settled home->command sweep (all 0..1000), inverse target table, targeted closed-loop corrections, above-approach for target 669",
+  "targets": 1001,
+  "status_counts": {"0tick": 802, "1tick": 198, "unreachable": 1},
+  "unreachable_targets": [1000],
+  "one_tick_pct_reachable": 19.8,
+  "one_tick_pct_all": 19.78,
+  "max_reachable_error": 1,
+  "caveats": [
+    "Temperature not fixed: 43-55 C during sweep; target 999 (row temp 50 C) is not reachable at 40-43 C (max position 993-996 vs target 999).",
+    "Low hard stop: home command 0 reads -1..3 depending on temperature/preload; targets 0-2 recorded 0 tick but target 0 read -1 in one 3-rep verification at 37 C.",
+    "Target 669 requires above-approach sequence home -> 900 -> 669; 669/670 observed, error 0/1.",
+    "Target 1000 is above the max output (max 998 at 50 C); commands >1000 do not extend movement.",
+    "1-tick margin is small (198/1000 = 19.8%; target 0/1000 = 19.78%)."
+  ]
+}

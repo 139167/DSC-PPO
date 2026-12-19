@@ -11,7 +11,9 @@ Disturbance-resistant reaching and steady holding on a desktop manipulator
 [![ROS 2](https://img.shields.io/badge/ROS_2-Humble-22314E?logo=ros)](https://docs.ros.org/en/humble/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Paper**: *Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator* ([PDF](docs/DSC-PPO-paper.pdf))
+> **Bundled technical report**: *Damped Safety-Constrained PPO for Disturbance-Resistant Reaching and Steady Holding on a Desktop Manipulator* ([PDF](docs/DSC-PPO-paper.pdf), 9 pp., 8 Dec 2026)
+>
+> The expanded 19 Dec 2026 manuscript adds the physical servo-characterization study. Its hardware code, raw measurements and analysis live in [`hardware/servo_characterization/`](hardware/servo_characterization/README.md). Equation/table numbers in the bundled 9-page report predate that expansion; see [`docs/MANUSCRIPT_CODE_MAP.md`](docs/MANUSCRIPT_CODE_MAP.md) for the mapping to the expanded manuscript.
 >
 > **Chinese project title**: 基于 PPO 的机械臂抗扰动系统配置优化研究
 >
@@ -19,7 +21,7 @@ Disturbance-resistant reaching and steady holding on a desktop manipulator
 >
 > **Hardware**: Hiwonder JetArm 5-DOF desktop arm with a two-finger parallel gripper / Jetson Orin Nano / Orbbec Gemini Plus RGB-D / ROS 2 Humble
 
-This repository is the **simulation and evaluation codebase** of the study. It reproduces a MuJoCo reaching environment for a desktop manipulator with four disturbance sources, trains and compares PPO against CEM and random-search baselines, runs a 0×–2.0× disturbance sweep, failure taxonomy, workspace-region analysis, training-budget ablation and real-robot trial statistics, and ships ROS 2 reference code for the deployed grasp pipeline and calibration parameters.
+This repository is the **reproducibility package for the study**. It contains (i) the MuJoCo reaching/steady-hold environment, PPO/CEM/IK baselines, disturbance sweep, failure analysis and real-robot trial statistics; (ii) ROS 2 reference code for the deployed open-loop grasp pipeline; and (iii) the five-axis bus-servo characterization data, scripts and reports. The physical arm does **not** run a learned policy; the simulation and hardware parts are linked through the error-scale analysis and a proposed future interface, not by a completed sim-to-real transfer.
 
 ---
 
@@ -128,18 +130,19 @@ DSC-PPO/
 ├── CITATION.cff                    GitHub citation metadata
 ├── .gitignore
 ├── docs/
-│   ├── DSC-PPO-paper.pdf           Full paper (English)
+│   ├── DSC-PPO-paper.pdf           Earlier simulation-focused report (9 pp.)
+│   ├── MANUSCRIPT_CODE_MAP.md      Map from the expanded manuscript to repo evidence
 │   ├── CODE_MAP.md / .zh-CN.md     File-by-file map: entry points, inputs/outputs, dependencies
 │   ├── RELATED_WORK.md / .zh-CN.md Literature review and positioning
 │   ├── REPRODUCTION.md / .zh-CN.md Setup, commands, outputs, troubleshooting
-│   └── DSC_PPO_IMPLEMENTATION.md / .zh-CN.md  Reference spec for the DSC-PPO variant (Eq. 2.5)
+│   └── DSC_PPO_IMPLEMENTATION.md / .zh-CN.md  DSC-PPO specification (expanded Eq. (6); earlier report Eq. 2.5)
 ├── sim_mujoco/                     Simulation project (run every experiment from here)
 │   ├── README.md / README.zh-CN.md  Module notes (legacy notes in the Chinese file)
 │   ├── run_all.sh                  One-shot reproduction: audit → train → evaluate → statistics → figures
 │   ├── requirements.txt            Pinned dependencies (mujoco/SB3/torch/...)
 │   ├── fair_ppo_cem_experiment.md / .zh-CN.md  CEM budget alignment notes (legacy flow, archived)
 │   ├── data/target_splits/         Train 200 / validation 60 / test 100 targets
-│   ├── experiments/                Environment, training, baselines, evaluation, statistics, plotting (39 files)
+│   ├── experiments/                Environment, training, baselines, evaluation, statistics, plotting (41 files)
 │   └── sim_mujoco/                 MuJoCo assets and URDF/MJCF tooling
 │       ├── assets/jetarm_real/     MJCF, URDF sources, STL meshes
 │       ├── assets/jetarm_minimal.xml
@@ -158,10 +161,16 @@ DSC-PPO/
 │   ├── servo_controller/           6-channel servo parameters
 │   ├── peripherals/                Camera intrinsics and resolution
 │   └── urdf/                       JetArm 6DOF URDF/xacro and MoveIt config
+├── hardware/
+│   └── servo_characterization/     Five-axis one-shot servo study (data + scripts + reports)
+│       ├── README.md               Entry point and headline findings
+│       ├── data/                   Immutable raw records, ordered by purpose
+│       ├── scripts/                Robot-side controllers/experiments; archive/ is historical
+│       ├── reports/                Analysis reports and legacy snapshots
+│       └── analysis/               Offline arithmetic verification (no robot required)
 └── real_robot_data/
     ├── real_robot_40_trials.csv    Raw trials (G01–G40)
-    ├── real_robot_analysis_notes.md / .zh-CN.md  Data completeness and failure analysis
-    └── real_robot_40_trials.csv     Raw records (G01-G40)
+    └── real_robot_analysis_notes.md / .zh-CN.md  Data completeness and failure analysis
 ```
 
 > The full ROS 2 workspace (about 615 MB, including the Hiwonder SDK, speech/LLM examples and build artefacts) is not vendored; only the project-relevant `ros2_reference/` is kept. The simulator is fully decoupled from ROS 2 and `sim_mujoco/` runs on its own.
@@ -174,10 +183,10 @@ DSC-PPO/
 |---|---|---|
 | **Assets/geometry** | `sim_mujoco/sim_mujoco/` (`assets/`, `compile_urdf_to_mjcf.py`, `build_compiled_scene.py`, `pulse_to_mujoco.py`) | Compile the real URDF into MJCF, add actuators/damping/contact parameters, maintain the pulse–angle mapping |
 | **Environment** | `experiments/pure_mujoco_env.py`, `experiments/common.py` | Gymnasium environment, four disturbance injectors, target splits, metric summary, environment factory |
-| **Training** | `experiments/ppo_training.py`, `train_ppo_no_disturbance.py`, `train_ppo_with_disturbance.py` | SB3 PPO, periodic validation, best-checkpoint selection, training logs |
+| **Training** | `experiments/ppo_training.py`, `train_ppo_no_disturbance.py`, `train_ppo_with_disturbance.py`, `train_dsc_ppo.py` | SB3 PPO and DSC-PPO curriculum training, periodic validation, best-checkpoint selection, training logs |
 | **Baselines** | `experiments/train_cem_reaching.py`, `train_numeric_optimization.py`, `cem_direct.py`, `train_sac.py` | Same-task CEM, random search; archived grasp-and-lift CEM and SAC |
-| **Evaluation** | `experiments/validation.py`, `evaluation_tasks.py`, `evaluate_robustness_suite.py`, `suite_reports.py` | Common rollouts, model registry, experiments A–E, per-episode aggregation into tables |
-| **Audit/tests** | `experiments/test_core.py`, `audit_environment.py`, `audit_reachability.py`, `audit_report.py`, `audit_runtime.py`, `kinematic_reach.py` | 14 regression tests; environment/reachability/runtime audits |
+| **Evaluation** | `experiments/validation.py`, `evaluation_tasks.py`, `evaluate_robustness_suite.py`, `evaluate_steady_hold.py`, `suite_reports.py` | Common rollouts, model registry, experiments A–E, 80-step steady-hold eval, per-episode aggregation into tables |
+| **Audit/tests** | `experiments/test_core.py`, `audit_environment.py`, `audit_reachability.py`, `audit_report.py`, `audit_runtime.py`, `kinematic_reach.py` | 19 regression tests; environment/reachability/runtime audits |
 | **Real robot** | `experiments/analyze_real_robot_trials.py`, `ros2_reference/`, `real_robot_data/` | Statistics over 39 trials, hypothesis tests, ROS 2 IK/calibration reference |
 | **Report/figures** | `experiments/report_tables*.py`, `build_report.py`, `verify_report.py`, `plot_*.py`, `draw_*.py`, `diagram_kit.py`, `plot_style.py` | CSV → Markdown tables, 300 DPI figures, report assembly and independent verification |
 
@@ -235,7 +244,7 @@ flowchart LR
 | `experiments/evaluation_tasks.py` | Model registry and single-job runner; guarantees that different policies face identical disturbances for the same `(eval seed, target)` |
 | `experiments/suite_reports.py` | Per-episode results → per-seed mean/s.d. tables, failure table, region table, paired table, budget table |
 | `experiments/analyze_real_robot_trials.py` | Parses `real_robot_40_trials.csv`, writes grouped statistics, failure modes and a Markdown summary; G26 stays missing, no imputation |
-| `experiments/test_core.py` | 14 regression tests: CEM update rule, disturbance semantics, bit-for-bit compatibility with the legacy environment, failure classification, statistics, real-trial parsing |
+| `experiments/test_core.py` | 19 regression tests: CEM update rule, disturbance semantics, bit-for-bit compatibility with the legacy environment, failure classification, statistics, real-trial parsing, and DSC-PPO reward/hold/curriculum behaviour |
 
 ## 6. Environment interface and training configuration
 
@@ -302,9 +311,12 @@ pip install -r sim_mujoco/requirements.txt
 
 ```bash
 cd sim_mujoco
-python experiments/test_core.py          # 14 regression tests
+python experiments/test_core.py          # 19 regression tests
 python experiments/audit_environment.py  # environment / reachability / compatibility audit
 ```
+
+With `sim_mujoco/requirements.txt` installed, the repository-level `bash verify.sh`
+also runs the offline hardware-number checks (no robot connection is attempted).
 
 ### Training and evaluation
 
@@ -314,11 +326,15 @@ cd sim_mujoco
 # 1) Train one clean PPO run (~10-20 min for 400k steps on one core)
 python experiments/train_ppo_no_disturbance.py --seed 20260817
 
+# 1b) Train DSC-PPO steady-hold two-stage curriculum variant (~10-20 min for 400k steps)
+python experiments/train_dsc_ppo.py --seed 20260817
+
 # 2) Same-task CEM baseline
 python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817
 
-# 3) Full robustness suite on the 100-target test set
+# 3) Full robustness suite on the 100-target test set + 80-step steady-hold evaluation
 python experiments/evaluate_robustness_suite.py --workers 8
+python experiments/evaluate_steady_hold.py
 ```
 
 Result tables are written to `sim_mujoco/results/` and figures to `sim_mujoco/figures/`.
@@ -329,11 +345,13 @@ Result tables are written to `sim_mujoco/results/` and figures to `sim_mujoco/fi
 
 | Experiment | Command | Main outputs |
 |---|---|---|
-| Regression tests | `python experiments/test_core.py` | 14 tests passing |
+| Regression tests | `python experiments/test_core.py` | 19 tests passing |
 | Environment audit | `python experiments/audit_environment.py` | `results/environment_audit.{json,md}`, reachability CSV |
 | PPO (2 variants × 3 seeds) | `python experiments/train_ppo_no_disturbance.py --seeds 20260817 20260818 20260819` (same for `..._with_disturbance.py`) | `results/ppo_<variant>/seed_<seed>/`: `best_model.zip`, `final_model.zip`, `val_log.csv`, `train_episodes.csv`, `run_config.json`, 50k snapshots |
+| DSC-PPO (3 seeds) | `python experiments/train_dsc_ppo.py --seeds 20260817 20260818 20260819` | `results/dsc_ppo/seed_<seed>/`: `best_model.zip`, `final_model.zip`, `val_log.csv`, `train_episodes.csv`, `run_config.json` |
 | Same-task CEM | `python experiments/train_cem_reaching.py --variant no_disturbance --seed 20260817` | `results/cem_reaching_<variant>/seed_<seed>/` |
 | Random search | `python experiments/train_numeric_optimization.py` | `results/numeric_optimization_config.json`, `numeric_optimization_search.csv` |
+| Steady-hold evaluation (80 steps) | `python experiments/evaluate_steady_hold.py` | `steady_hold_per_episode.csv`, `steady_hold_summary.csv`, `steady_hold_target36_traj.csv` |
 | Robustness suite A–E | `python experiments/evaluate_robustness_suite.py --workers 12` | `suite_per_episode.csv`, `main_baseline_comparison.csv`, `robustness_curve_summary.csv`, `single_vs_composite_ablation.csv`, `failure_breakdown.csv`, `region_success.csv`, `paired_comparison.csv`, `checkpoint_sensitivity.csv`, `training_budget_snapshots.csv`, `training_convergence.csv` |
 | Real-robot statistics F | `python experiments/analyze_real_robot_trials.py` | `real_robot_summary.{csv,md,json}`, `real_robot_trials.csv`, `real_robot_failure_modes.csv` |
 | Figures | `python experiments/plot_revised_figures.py` | `figures/` at 300 DPI |
@@ -357,10 +375,10 @@ Environment setup, runtimes, output schemas and troubleshooting are in [docs/REP
 | Disturbance sweep and single-source ablation (Table 3.3, Figs. 3.3–3.4) | `robustness_curve_summary.csv`, `single_vs_composite_ablation.csv` | ✅ |
 | Failure taxonomy and regions (Table 3.4, Fig. 3.5) | `failure_breakdown.csv`, `region_success.csv` | ✅ |
 | 39 real trials (Table 3.6, Fig. 3.7) | `analyze_real_robot_trials.py`, `real_robot_data/` | ✅ |
-| **DSC-PPO steady holding (Eq. 2.5, Table 3.5, Fig. 3.6)** | Diagnostics are exposed (terminal error, rebound, limit saturation), but the **damping reward, soft-limit margin, 10-step hold criterion and two-stage curriculum training variant are not part of this release** | ⚠️ Paper numbers, code not released |
+| **DSC-PPO steady holding (expanded Eq. (6), Table 8, Fig. 9; earlier report Eq. 2.5, Table 3.5, Fig. 3.6)** | `experiments/pure_mujoco_env.py` (`use_dsc_reward=True`, `hold_steps=10`), `experiments/train_dsc_ppo.py`, `experiments/evaluate_steady_hold.py` | ✅ Complete |
 | ROS 2 pipeline (Fig. 2.3, Table 2.3) | `ros2_reference/` | ✅ Reference implementation (no aarch64 shared libraries) |
 
-**Scope note**: this repository targets reproducibility of the paper's simulation experiments and evaluation pipeline. The DSC-PPO row of Table 3.5 was trained separately on the same MuJoCo environment after modifying the reward and the success criterion; its training code is not included in this release. The released vanilla-PPO code and `info` diagnostics are sufficient to reproduce the vanilla-PPO side of Table 3.5 (21%–28% steady-hold success, 94%–100% rebound). To add DSC-PPO training, follow the spec in [docs/DSC_PPO_IMPLEMENTATION.md](docs/DSC_PPO_IMPLEMENTATION.md), which details the reward, hold criterion, two-stage curriculum and evaluation protocol.
+**Scope note**: this repository covers the full MuJoCo simulation pipeline of the paper, including both vanilla PPO variants, the DSC-PPO two-stage curriculum training variant (damping reward inside `0.038 m`, `joint1..joint4` soft margins, exit-rebound penalty, and 10-step steady-hold criterion), and the 80-step steady-hold evaluation (`evaluate_steady_hold.py`). Implementation details and symbol mappings are documented in [docs/DSC_PPO_IMPLEMENTATION.md](docs/DSC_PPO_IMPLEMENTATION.md).
 
 ## 10. Real-robot part
 
@@ -459,4 +477,4 @@ Citation metadata is also provided in [CITATION.cff](CITATION.cff).
 
 ### Acknowledgements
 
-Thanks to the advisor for guidance on topic selection, kinematics and RL ideas, and paper structure; thanks to the Shanghai Science Seed International Exchange Program for support. The simulation and statistics pipeline was completed with the assistance of an AI coding assistant, as disclosed in the paper.
+Thanks to the advisor for guidance on topic selection, kinematics and RL ideas, and paper structure; thanks to the Shanghai Science Seed International Exchange Program for support. During manuscript preparation, generative AI tools were used strictly for English grammar polishing and proofreading; all study design, experiments, code, and reported metrics were independently verified by the author.

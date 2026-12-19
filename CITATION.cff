@@ -7,15 +7,16 @@ abstract: >-
   environment with four independently switchable disturbance sources and a
   0-2x global scale, PPO training with and without disturbance, a same-task
   cross-entropy-method baseline, a random-search baseline, a robustness
-  evaluation suite, real-robot trial statistics and ROS 2 reference code for
-  the deployed open-loop vision-IK-servo pipeline.
+  evaluation suite, real-robot trial statistics, ROS 2 reference code for the
+  deployed open-loop vision-IK-servo pipeline, and a five-axis one-shot
+  bus-servo calibration dataset with its measurement scripts.
 authors:
   - family-names: Mi
     given-names: Xiaotong
     email: mitermi@163.com
     affiliation: Shanghai Starriver Bilingual School
 year: 2026
-version: 1.0.0
+version: 1.1.0
 license: MIT
 repository-code: "https://github.com/139167/DSC-PPO"
 keywords:
