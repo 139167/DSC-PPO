@@ -4,3 +4,6 @@
 *.stl binary
 *.png binary
 *.jpg binary
+
+# Archived servo measurements are checksum-addressed and preserved byte-for-byte.
+hardware/servo_characterization/data/** -text
